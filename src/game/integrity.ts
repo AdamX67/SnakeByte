@@ -13,6 +13,7 @@ const RESET_KEYS = [
   "sound",
   "music",
   "theme",
+  "language",
   "rules",
   "snakeColor",
   "best",

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, LevelBars } from "./Icon";
 import { MODES, type Mode, type Phase } from "../game/engine";
+import { useI18n, type ColorNameKey } from "../game/i18n";
 import { formatScore, type HighScore } from "../game/storage";
 import {
   describeRuleChanges,
@@ -9,7 +10,6 @@ import {
   type GameRules,
 } from "../game/rules";
 import {
-  colorPresetName,
   DEFAULT_SNAKE_COLOR,
   normalizeSnakeColor,
   SNAKE_COLOR_PRESETS,
@@ -44,8 +44,10 @@ export function SidePanel({
   onOpenScores: () => void;
   onFinishHexEdit?: () => void;
 }) {
+  const { t } = useI18n();
   const modes = Object.keys(MODES) as Mode[];
   const goldenEvery = Math.max(2, rules.goldenEvery);
+  const visiblePips = Math.min(goldenEvery, 14);
   const progress = apples % goldenEvery;
   const untilGolden = goldenEvery - progress;
   const top = scores.slice(0, 5);
@@ -53,7 +55,9 @@ export function SidePanel({
     (preset) => preset.hex === snakeColor,
   );
   const customActive = !activePreset;
-  const colorName = colorPresetName(snakeColor);
+  const colorName = activePreset
+    ? t.colors[activePreset.id as ColorNameKey]
+    : t.colors.custom;
 
   const [editingHex, setEditingHex] = useState(false);
   const [hexDraft, setHexDraft] = useState(() => snakeColor.toUpperCase());
@@ -87,73 +91,88 @@ export function SidePanel({
     if (returnFocus) onFinishHexEdit?.();
   };
 
+  const graceSeconds = (rules.wallGraceMs / 1000).toFixed(2);
+  const moneyNow = modeMoney(rules, mode);
+
   return (
-    <aside
-      className="side-panel"
-      aria-label="Game settings and local leaderboard"
-    >
+    <aside className="side-panel" aria-label={t.side.panelAria}>
       <section
         className="difficulty-section"
         aria-labelledby="difficulty-title"
       >
         <div className="section-heading">
           <Icon name="sliders" size={17} />
-          <h2 id="difficulty-title">Difficulty</h2>
+          <h2 id="difficulty-title">{t.side.difficultyTitle}</h2>
         </div>
-        <div className="mode-list" role="radiogroup" aria-label="Difficulty">
-          {modes.map((key, index) => (
-            <button
-              key={key}
-              type="button"
-              role="radio"
-              aria-checked={mode === key}
-              tabIndex={mode === key ? 0 : -1}
-              className={`mode-option ${mode === key ? "selected" : ""}`}
-              aria-label={`${MODES[key].label} difficulty`}
-              onClick={() => onMode(key)}
-              onKeyDown={(event) => {
-                if (
-                  ![
-                    "ArrowDown",
-                    "ArrowRight",
-                    "ArrowUp",
-                    "ArrowLeft",
-                    "Home",
-                    "End",
-                  ].includes(event.key)
-                )
-                  return;
-                event.preventDefault();
-                event.stopPropagation();
-                const next =
-                  event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? modes.length - 1
-                      : (index +
-                          (event.key === "ArrowDown" ||
-                          event.key === "ArrowRight"
-                            ? 1
-                            : modes.length - 1)) %
-                        modes.length;
-                onMode(modes[next]);
-                (
-                  event.currentTarget.parentElement?.children[
-                    next
-                  ] as HTMLButtonElement
-                )?.focus();
-              }}
-            >
-              <LevelBars level={index + 1} />
-              <span className="mode-copy">
-                <strong>{MODES[key].label}</strong>
-                <span>{MODES[key].description}</span>
-              </span>
-              <span className="radio-indicator" aria-hidden="true">
-                <i />
-              </span>
-            </button>
-          ))}
+        <div
+          className="mode-list"
+          role="radiogroup"
+          aria-label={t.side.difficultyTitle}
+        >
+          {modes.map((key, index) => {
+            const modeCopy = t.modes[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={mode === key}
+                tabIndex={mode === key ? 0 : -1}
+                className={`mode-option ${mode === key ? "selected" : ""}`}
+                aria-label={t.side.difficultyOptionAria(modeCopy.label)}
+                onClick={() => onMode(key)}
+                onKeyDown={(event) => {
+                  if (
+                    ![
+                      "ArrowDown",
+                      "ArrowRight",
+                      "ArrowUp",
+                      "ArrowLeft",
+                      "Home",
+                      "End",
+                    ].includes(event.key)
+                  )
+                    return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const next =
+                    event.key === "Home"
+                      ? 0
+                      : event.key === "End"
+                        ? modes.length - 1
+                        : (index +
+                            (event.key === "ArrowDown" ||
+                            event.key === "ArrowRight"
+                              ? 1
+                              : modes.length - 1)) %
+                          modes.length;
+                  onMode(modes[next]);
+                  (
+                    event.currentTarget.parentElement?.children[
+                      next
+                    ] as HTMLButtonElement
+                  )?.focus();
+                }}
+              >
+                <LevelBars level={index + 1} />
+                <span className="mode-copy">
+                  <strong>{modeCopy.label}</strong>
+                  <span>{modeCopy.description}</span>
+                  <em
+                    className="mode-track-tag"
+                    title={t.side.trackTitle(modeCopy.track)}
+                    data-testid={`mode-track-${key}`}
+                  >
+                    <Icon name="music" size={9} />
+                    {modeCopy.track}
+                  </em>
+                </span>
+                <span className="radio-indicator" aria-hidden="true">
+                  <i />
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -163,7 +182,7 @@ export function SidePanel({
       >
         <div className="section-heading">
           <Icon name="palette" size={17} />
-          <h2 id="snake-color-title">Snake color</h2>
+          <h2 id="snake-color-title">{t.side.snakeColorTitle}</h2>
           <span className="active-color-name" data-testid="snake-color-name">
             {colorName}
           </span>
@@ -171,23 +190,24 @@ export function SidePanel({
         <div
           className="color-swatches"
           role="group"
-          aria-label="Snake color presets"
+          aria-label={t.side.presetsAria}
         >
           {SNAKE_COLOR_PRESETS.map((preset) => {
             const selected = preset.hex === snakeColor;
+            const localizedName = t.colors[preset.id as ColorNameKey];
             return (
               <button
                 key={preset.id}
                 type="button"
                 className={`snake-swatch swatch-${preset.id} ${selected ? "selected" : ""}`}
                 aria-pressed={selected}
-                aria-label={`${preset.name} snake color`}
-                title={`${preset.name} · ${preset.hex.toUpperCase()}`}
+                aria-label={t.side.swatchAria(localizedName)}
+                title={`${localizedName} · ${preset.hex.toUpperCase()}`}
                 data-testid={`snake-color-${preset.id}`}
                 onClick={() => onSnakeColor(preset.hex)}
               >
                 {selected && <Icon name="check" size={10} />}
-                <span className="sr-only">{preset.name}</span>
+                <span className="sr-only">{localizedName}</span>
               </button>
             );
           })}
@@ -201,8 +221,8 @@ export function SidePanel({
                 type="color"
                 className="snake-color-input"
                 value={snakeColor}
-                aria-label="Custom snake color"
-                title="Choose a custom snake color"
+                aria-label={t.side.customColorAria}
+                title={t.side.customColorTitle}
                 data-testid="snake-color-custom"
                 autoComplete="off"
                 onChange={(event) =>
@@ -212,7 +232,7 @@ export function SidePanel({
                   chooseCustomColor(event.currentTarget.value)
                 }
               />
-              <span className="custom-label">Custom</span>
+              <span className="custom-label">{t.side.customLabel}</span>
             </label>
             {editingHex ? (
               <>
@@ -224,7 +244,7 @@ export function SidePanel({
                   maxLength={7}
                   spellCheck={false}
                   autoComplete="off"
-                  aria-label="Custom snake hex code"
+                  aria-label={t.side.hexInputAria}
                   data-testid="snake-color-hex-input"
                   onChange={(event) => {
                     const raw = event.currentTarget.value.replace(
@@ -260,8 +280,8 @@ export function SidePanel({
                 type="button"
                 className="snake-color-hex snake-color-hex-button"
                 data-testid="snake-color-hex"
-                aria-label={`Hex color ${snakeColor.toUpperCase()}. Activate to type a hex code.`}
-                title="Click to type a #RRGGBB hex code"
+                aria-label={t.side.hexButtonAria(snakeColor.toUpperCase())}
+                title={t.side.hexButtonTitle}
                 onClick={() => {
                   setHexDraft(snakeColor.toUpperCase());
                   setEditingHex(true);
@@ -278,17 +298,15 @@ export function SidePanel({
               setEditingHex(false);
               onSnakeColor(DEFAULT_SNAKE_COLOR);
             }}
-            aria-label="Reset snake color to Lime"
-            title="Reset to Lime"
+            aria-label={t.side.resetAria}
+            title={t.side.resetTitle}
             data-testid="snake-color-reset"
           >
             <Icon name="restart" size={11} />
-            Reset
+            {t.side.resetLabel}
           </button>
         </div>
-        <p className="color-note">
-          Press C to cycle · click hex to type #RRGGBB
-        </p>
+        <p className="color-note">{t.side.colorNote}</p>
       </section>
 
       <section
@@ -297,23 +315,21 @@ export function SidePanel({
       >
         <div className="section-heading board-heading">
           <Icon name="trophy" size={19} />
-          <h2 id="leaderboard-title">Leaderboard</h2>
-          <span className="local-badge">Local</span>
+          <h2 id="leaderboard-title">{t.side.leaderboardTitle}</h2>
+          <span className="local-badge">{t.side.localBadge}</span>
         </div>
         <p className="board-caption">
           {scores.length
-            ? `${scores.length} ${scores.length === 1 ? "run" : "runs"} saved on this device`
-            : "Your best runs on this device"}
+            ? t.side.savedRunsCaption(scores.length)
+            : t.side.emptyRunsCaption}
         </p>
         <table className="side-board" data-testid="side-leaderboard">
-          <caption className="sr-only">
-            Your top five local scores on this device
-          </caption>
+          <caption className="sr-only">{t.side.topFiveCaption}</caption>
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col">Mode</th>
-              <th scope="col">Score</th>
+              <th scope="col">{t.side.colMode}</th>
+              <th scope="col">{t.side.colScore}</th>
             </tr>
           </thead>
           <tbody>
@@ -336,13 +352,13 @@ export function SidePanel({
                     {entry ? (
                       <>
                         <span className={`board-mode board-mode-${entry.mode}`}>
-                          {MODES[entry.mode].label}
+                          {t.modes[entry.mode].label}
                         </span>
                         {custom && (
                           <span
                             className="side-custom-dot"
-                            title={`Custom rules: ${describeRuleChanges(entry.rules)}`}
-                            aria-label="Custom rules"
+                            title={`${t.side.customRulesPrefix}: ${describeRuleChanges(entry.rules)}`}
+                            aria-label={t.side.customRulesAria}
                           >
                             *
                           </span>
@@ -367,15 +383,15 @@ export function SidePanel({
         <div className="local-board-footer">
           <span className="local-save-note">
             <Icon name="disk" size={12} />
-            Private to this browser
+            {t.side.privateNote}
           </span>
           <button
             type="button"
             className="board-open"
             onClick={onOpenScores}
-            aria-label="View all local scores"
+            aria-label={t.side.viewAllAria}
           >
-            View all
+            {t.side.viewAll}
             <Icon name="right" size={13} />
           </button>
         </div>
@@ -387,51 +403,58 @@ export function SidePanel({
       >
         <div className="section-heading">
           <Icon name="apple" size={17} />
-          <h2 id="run-guide-title">Golden bite</h2>
+          <h2 id="run-guide-title">{t.side.goldenBiteTitle}</h2>
           <span
             className={`guide-state guide-${phase}`}
             data-testid="golden-countdown"
           >
-            {untilGolden === 1 ? "Next one" : `In ${untilGolden}`}
+            {untilGolden === 1 ? t.side.nextOne : t.side.inCount(untilGolden)}
           </span>
         </div>
         <div
           className="golden-pips"
           role="progressbar"
-          aria-label="Progress to the next golden apple"
+          aria-label={t.side.progressAria}
           aria-valuemin={0}
           aria-valuemax={goldenEvery}
           aria-valuenow={progress}
           data-testid="golden-pips"
         >
-          {Array.from({ length: goldenEvery }, (_, index) => (
-            <i
-              key={index}
-              className={
-                index < progress
-                  ? "filled"
-                  : index === goldenEvery - 1
-                    ? "golden"
-                    : undefined
-              }
-            />
-          ))}
+          {Array.from({ length: visiblePips }, (_, index) => {
+            const scaledProgress =
+              goldenEvery <= 14
+                ? progress
+                : Math.round((progress / goldenEvery) * visiblePips);
+            return (
+              <i
+                key={index}
+                className={
+                  index < scaledProgress
+                    ? "filled"
+                    : index === visiblePips - 1
+                      ? "golden"
+                      : undefined
+                }
+              />
+            );
+          })}
         </div>
         <div className="run-mini-stats">
           <span>
-            Apples <b>{String(apples).padStart(2, "0")}</b>
+            {t.side.statApples} <b>{String(apples).padStart(2, "0")}</b>
           </span>
           <span>
-            Length <b>{String(length).padStart(2, "0")}</b>
+            {t.side.statLength} <b>{String(length).padStart(2, "0")}</b>
           </span>
           <span>
-            Pace <b>{pace}/s</b>
+            {t.side.statPace} <b>{pace}/s</b>
           </span>
-          <span title="Money earned for a regular apple on this difficulty">
-            Money <b data-testid="rules-money-live">{modeMoney(rules, mode)}</b>
+          <span title={t.side.statMoneyTitle}>
+            {t.side.statMoney}{" "}
+            <b data-testid="rules-money-live">{moneyNow}</b>
           </span>
-          <span title="Extra collision-recovery fragments">
-            Fragments{" "}
+          <span title={t.side.statFragmentsTitle}>
+            {t.side.statFragments}{" "}
             <b>
               {String(Math.max(0, length - rules.minimumLength)).padStart(
                 2,
@@ -443,13 +466,9 @@ export function SidePanel({
         <p
           className="guide-note"
           data-testid="rules-status"
-          title={`Easy ${rules.speedEasyMs}ms · Medium ${rules.speedMediumMs}ms · Hard ${rules.speedHardMs}ms · ramp ${rules.speedRampPercent}%/4 apples · Easy money ${rules.moneyEasy} · Medium money ${rules.moneyMedium} · Hard money ${rules.moneyHard} · golden every ${rules.goldenEvery} · ${rules.goldenMultiplier}× bonus · start ${rules.startingLength} · max ${rules.maxLength} · minimum ${rules.minimumLength} · growth +${rules.growthPerApple}/apple · collision cost ${rules.wallCost} · grace ${rules.wallGraceMs}ms`}
+          title={t.side.guideSummary(moneyNow, rules, graceSeconds)}
         >
-          {modeMoney(rules, mode)} coins/apple · golden every{" "}
-          {rules.goldenEvery} · {rules.goldenMultiplier}× ·{" "}
-          {rules.startingLength}–{rules.maxLength} length · +
-          {rules.growthPerApple}/apple · {rules.wallCost} collision cost ·{" "}
-          {(rules.wallGraceMs / 1000).toFixed(2)}s grace
+          {t.side.guideSummary(moneyNow, rules, graceSeconds)}
         </p>
       </section>
     </aside>

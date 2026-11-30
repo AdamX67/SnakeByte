@@ -19,8 +19,10 @@ buildSync({
     contents: `
       export { ThemeToggle } from "./src/components/ThemeToggle.tsx";
       export { SidePanel } from "./src/components/SidePanel.tsx";
+      export { LanguageSelector } from "./src/components/LanguageSelector.tsx";
       export { LocalLeaderboardDialog } from "./src/components/LocalLeaderboardDialog.tsx";
       export { GameRulesDialog, canAutoCommit } from "./src/components/GameRulesDialog.tsx";
+      export { I18nProvider } from "./src/game/i18n.ts";
       export { DEFAULT_GAME_RULES, normalizeGameRules } from "./src/game/rules.ts";
       export { prefersReducedMotion, subscribeReducedMotion } from "./src/game/motion.ts";
     `,
@@ -48,9 +50,11 @@ try {
 const {
   ThemeToggle,
   SidePanel,
+  LanguageSelector,
   LocalLeaderboardDialog,
   GameRulesDialog,
   canAutoCommit,
+  I18nProvider,
   DEFAULT_GAME_RULES,
   normalizeGameRules,
   prefersReducedMotion,
@@ -240,3 +244,54 @@ test("motion helper caches MediaQueryList and notifies subscribers when reduced-
   assert.equal(notifications, 1);
   unsubscribe();
 });
+
+test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and dialogs across languages", () => {
+  const zhHtml = renderToStaticMarkup(
+    React.createElement(
+      I18nProvider,
+      { language: "zh-TW", onLanguageChange: () => {} },
+      React.createElement(
+        "div",
+        null,
+        React.createElement(LanguageSelector, { onSelect: () => {} }),
+        React.createElement(SidePanel, {
+          mode: "hard",
+          phase: "ready",
+          apples: 0,
+          length: 7,
+          pace: 13,
+          snakeColor: "#b7eb66",
+          rules: DEFAULT_GAME_RULES,
+          scores: [],
+          latestId: null,
+          onMode: () => {},
+          onSnakeColor: () => {},
+          onOpenScores: () => {},
+        }),
+      ),
+    ),
+  );
+
+  assert.match(zhHtml, /data-testid="language-button"[^>]*>.*繁中/);
+  assert.match(zhHtml, /難度與配樂/);
+  assert.match(zhHtml, /data-testid="mode-track-easy"[^>]*>.*月光草地/);
+  assert.match(zhHtml, /data-testid="mode-track-medium"[^>]*>.*霓虹律動/);
+  assert.match(zhHtml, /data-testid="mode-track-hard"[^>]*>.*魔王超載/);
+  assert.match(zhHtml, /萊姆綠/);
+
+  const esRulesHtml = renderToStaticMarkup(
+    React.createElement(
+      I18nProvider,
+      { language: "es", onLanguageChange: () => {} },
+      React.createElement(GameRulesDialog, {
+        rules: DEFAULT_GAME_RULES,
+        onChange: () => {},
+        onPreset: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.match(esRulesHtml, /Reglas del juego/);
+  assert.match(esRulesHtml, /Fiebre del oro/);
+});
+

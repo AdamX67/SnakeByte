@@ -12,6 +12,7 @@ const {
   DEFAULT_SNAKE_COLOR,
   SNAKE_COLOR_PRESETS,
   colorPresetName,
+  hexWithAlpha,
   makeSnakePalette,
   normalizeSnakeColor,
   tintedParticleColor,
@@ -90,3 +91,19 @@ test("green engine particles follow the selected palette", () => {
   assert.equal(tintedParticleColor("#7dad46", palette), palette.shadow);
   assert.equal(tintedParticleColor("#ff7867", palette), "#ff7867");
 });
+
+test("palette generates vivid neon emission colors and clamped rgba alpha strings", () => {
+  for (const preset of SNAKE_COLOR_PRESETS) {
+    const palette = makeSnakePalette(preset.hex);
+    assert.match(palette.neon, /^#[0-9a-f]{6}$/);
+    assert.match(palette.neonCore, /^#[0-9a-f]{6}$/);
+    assert.notEqual(palette.neon, palette.base);
+  }
+  const midnight = makeSnakePalette("#000000");
+  assert.notEqual(midnight.neon, "#000000");
+  assert.notEqual(midnight.neonCore, "#000000");
+  assert.equal(hexWithAlpha("#3366ff", 0.25), "rgba(51, 102, 255, 0.25)");
+  assert.equal(hexWithAlpha("#3366ff", 5), "rgba(51, 102, 255, 1)");
+  assert.equal(hexWithAlpha("#3366ff", -2), "rgba(51, 102, 255, 0)");
+});
+

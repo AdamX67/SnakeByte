@@ -1,19 +1,27 @@
 import { useState } from "react";
 import { Icon } from "./Icon";
-import { MODES, type Mode } from "../game/engine";
+import type { Mode } from "../game/engine";
+import { useI18n, type LanguageCode, type Translations } from "../game/i18n";
 import { formatScore, type HighScore } from "../game/storage";
 import { describeRuleChanges, isCustomRules } from "../game/rules";
 
 type Filter = "all" | Mode;
 type RuleFilter = "all" | "classic" | "custom";
 
-function relativeDate(timestamp: number) {
+function relativeDate(
+  timestamp: number,
+  language: LanguageCode,
+  t: Translations,
+) {
   const seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000));
-  if (seconds < 60) return "Just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
-  if (seconds < 604_800) return `${Math.floor(seconds / 86_400)}d ago`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
+  if (seconds < 60) return t.leaderboard.justNow;
+  if (seconds < 3600)
+    return t.leaderboard.minutesAgo(Math.floor(seconds / 60));
+  if (seconds < 86_400)
+    return t.leaderboard.hoursAgo(Math.floor(seconds / 3600));
+  if (seconds < 604_800)
+    return t.leaderboard.daysAgo(Math.floor(seconds / 86_400));
+  return new Date(timestamp).toLocaleDateString(language, {
     month: "short",
     day: "numeric",
   });
@@ -28,6 +36,7 @@ export function LocalLeaderboardDialog({
   latestId: string | null;
   onClear: () => void;
 }) {
+  const { language, t } = useI18n();
   const [filter, setFilter] = useState<Filter>("all");
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>("all");
   const [confirming, setConfirming] = useState(false);
@@ -46,33 +55,42 @@ export function LocalLeaderboardDialog({
   const best = scores[0]?.score ?? 0;
   const modesPlayed = new Set(scores.map((entry) => entry.mode)).size;
   const filters: Array<{ value: Filter; label: string }> = [
-    { value: "all", label: "All" },
-    { value: "easy", label: "Easy" },
-    { value: "medium", label: "Medium" },
-    { value: "hard", label: "Hard" },
+    { value: "all", label: t.leaderboard.all },
+    { value: "easy", label: t.modes.easy.label },
+    { value: "medium", label: t.modes.medium.label },
+    { value: "hard", label: t.modes.hard.label },
   ];
   const ruleFilters: Array<{ value: RuleFilter; label: string }> = [
-    { value: "all", label: "All rules" },
-    { value: "classic", label: "Classic" },
-    { value: "custom", label: "Custom" },
+    { value: "all", label: t.leaderboard.allRules },
+    { value: "classic", label: t.leaderboard.classic },
+    { value: "custom", label: t.leaderboard.custom },
   ];
+
+  const activeRuleLabel =
+    ruleFilter === "all"
+      ? ""
+      : ruleFilter === "classic"
+        ? t.leaderboard.classic.toLowerCase()
+        : t.leaderboard.custom.toLowerCase();
+  const activeModeLabel =
+    filter === "all" ? "" : t.modes[filter].label.toLowerCase();
 
   return (
     <div className="local-board-dialog" data-testid="local-leaderboard-dialog">
       <div className="board-dialog-title">
         <div>
-          <h2 id="dialog-title">Leaderboard</h2>
-          <p>Your best runs, saved only in this browser.</p>
+          <h2 id="dialog-title">{t.leaderboard.title}</h2>
+          <p>{t.leaderboard.subtitle}</p>
         </div>
         <span className="local-only-badge">
           <Icon name="disk" size={12} />
-          Local
+          {t.leaderboard.localBadge}
         </span>
       </div>
 
-      <div className="board-summary" aria-label="Leaderboard summary">
+      <div className="board-summary" aria-label={t.leaderboard.summaryAria}>
         <div className="board-summary-stat">
-          <span>Personal best</span>
+          <span>{t.leaderboard.personalBest}</span>
           <strong>{formatScore(best)}</strong>
         </div>
         {hasCustomRuns && (
@@ -82,19 +100,19 @@ export function LocalLeaderboardDialog({
               className="board-summary-stat"
               data-testid="board-classic-best"
             >
-              <span>Classic best</span>
+              <span>{t.leaderboard.classicBest}</span>
               <strong>{formatScore(classicBest)}</strong>
             </div>
           </>
         )}
         <div className="board-summary-divider" />
         <div className="board-summary-stat">
-          <span>Saved runs</span>
+          <span>{t.leaderboard.savedRuns}</span>
           <strong>{String(scores.length).padStart(2, "0")}</strong>
         </div>
         <div className="board-summary-divider" />
         <div className="board-summary-stat">
-          <span>Modes played</span>
+          <span>{t.leaderboard.modesPlayed}</span>
           <strong>
             {modesPlayed}
             <small>/3</small>
@@ -107,7 +125,7 @@ export function LocalLeaderboardDialog({
           <div
             className="board-filters"
             role="group"
-            aria-label="Filter local leaderboard by difficulty"
+            aria-label={t.leaderboard.filterDifficultyAria}
           >
             {filters.map((item) => (
               <button
@@ -125,7 +143,7 @@ export function LocalLeaderboardDialog({
             <div
               className="board-filters board-rule-filters"
               role="group"
-              aria-label="Filter local leaderboard by rule set"
+              aria-label={t.leaderboard.filterRuleSetAria}
               data-testid="board-rule-filters"
             >
               {ruleFilters.map((item) => (
@@ -148,7 +166,7 @@ export function LocalLeaderboardDialog({
             className="board-clear"
             onClick={() => setConfirming(true)}
           >
-            Clear
+            {t.leaderboard.clear}
           </button>
         )}
       </div>
@@ -157,12 +175,9 @@ export function LocalLeaderboardDialog({
         <div
           className="clear-confirm"
           role="alert"
-          aria-label="Confirm clear scores"
+          aria-label={t.leaderboard.confirmAria}
         >
-          <p>
-            Clear all {scores.length} saved runs? This only affects this browser
-            and cannot be undone.
-          </p>
+          <p>{t.leaderboard.confirmPrompt(scores.length)}</p>
           <div>
             <button
               type="button"
@@ -172,31 +187,29 @@ export function LocalLeaderboardDialog({
                 setConfirming(false);
               }}
             >
-              Clear scores
+              {t.leaderboard.confirmYes}
             </button>
             <button
               type="button"
               className="clear-confirm-no"
               onClick={() => setConfirming(false)}
             >
-              Cancel
+              {t.leaderboard.confirmNo}
             </button>
           </div>
         </div>
       )}
 
       <div className="board-table-wrap">
-        <table className="board-table" aria-label="Local high scores">
-          <caption className="sr-only">
-            Your top runs on this device, ranked by score
-          </caption>
+        <table className="board-table" aria-label={t.leaderboard.tableAria}>
+          <caption className="sr-only">{t.leaderboard.tableCaption}</caption>
           <thead>
             <tr>
-              <th scope="col">Rank</th>
-              <th scope="col">Mode</th>
-              <th scope="col">Apples</th>
-              <th scope="col">When</th>
-              <th scope="col">Score</th>
+              <th scope="col">{t.leaderboard.colRank}</th>
+              <th scope="col">{t.leaderboard.colMode}</th>
+              <th scope="col">{t.leaderboard.colApples}</th>
+              <th scope="col">{t.leaderboard.colWhen}</th>
+              <th scope="col">{t.leaderboard.colScore}</th>
             </tr>
           </thead>
           <tbody>
@@ -217,15 +230,15 @@ export function LocalLeaderboardDialog({
                   </td>
                   <td>
                     <span className={`board-mode board-mode-${entry.mode}`}>
-                      {MODES[entry.mode].label}
+                      {t.modes[entry.mode].label}
                     </span>
                     {custom && (
                       <span
                         className="custom-rule-badge"
                         title={ruleSummary}
-                        aria-label={`Custom rules: ${ruleSummary}`}
+                        aria-label={`${t.side.customRulesPrefix}: ${ruleSummary}`}
                       >
-                        Custom
+                        {t.leaderboard.custom}
                       </span>
                     )}
                   </td>
@@ -239,9 +252,9 @@ export function LocalLeaderboardDialog({
                     <time
                       className="board-when"
                       dateTime={new Date(entry.date).toISOString()}
-                      title={new Date(entry.date).toLocaleString()}
+                      title={new Date(entry.date).toLocaleString(language)}
                     >
-                      {relativeDate(entry.date)}
+                      {relativeDate(entry.date, language, t)}
                     </time>
                   </td>
                   <td className="board-score">{formatScore(entry.score)}</td>
@@ -255,15 +268,13 @@ export function LocalLeaderboardDialog({
             <Icon name="trophy" size={24} />
             <strong>
               {scores.length
-                ? ruleFilter !== "all"
-                  ? `No ${ruleFilter} ${filter === "all" ? "" : `${filter} `}runs yet.`
-                  : `No ${filter} runs yet.`
-                : "Your first run sets the pace."}
+                ? t.leaderboard.emptyFiltered(activeRuleLabel, activeModeLabel)
+                : t.leaderboard.emptyFirst}
             </strong>
             <span>
               {scores.length
-                ? "Try another filter or finish a new run."
-                : "Every completed run is saved here automatically."}
+                ? t.leaderboard.emptyFilteredHint
+                : t.leaderboard.emptyFirstHint}
             </span>
           </div>
         )}
@@ -271,8 +282,7 @@ export function LocalLeaderboardDialog({
 
       <p className="board-footnote">
         <Icon name="disk" size={12} />
-        Stored in this browser only. No account, no rankings from other players,
-        and no network connection. Hover a Custom badge to inspect its rule set.
+        {t.leaderboard.footnote}
       </p>
     </div>
   );

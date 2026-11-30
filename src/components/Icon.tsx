@@ -25,7 +25,8 @@ export type IconName =
   | "check"
   | "touch"
   | "flag"
-  | "palette";
+  | "palette"
+  | "globe";
 
 type IconProps = {
   name: IconName;
@@ -197,6 +198,12 @@ export function Icon({ name, size = 18, className = "" }: IconProps) {
         <circle cx="7.5" cy="11" r="1.1" fill="currentColor" stroke="none" />
         <circle cx="10" cy="7.5" r="1.1" fill="currentColor" stroke="none" />
         <circle cx="15" cy="7.5" r="1.1" fill="currentColor" stroke="none" />
+      </>
+    ),
+    globe: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.7 2.4 4.2 5.6 4.2 9s-1.5 6.6-4.2 9c-2.7-2.4-4.2-5.6-4.2-9S9.3 5.4 12 3z" />
       </>
     ),
   };
