@@ -1308,4 +1308,41 @@ test("neon lights emit from the snake onto surrounding grid tiles", async ({
   expect(litNeighbors.nearGreen).toBeGreaterThan(litNeighbors.farGreen + 12);
 });
 
+test("WASD steers under CJK IME / non-QWERTY key events and resumes from blur pause", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const before = await headCenter(page);
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Process",
+        code: "KeyW",
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect
+    .poll(async () => (await headCenter(page)).y)
+    .toBeLessThan(before.y - 8);
+
+  // If the preview iframe auto-paused on blur, pressing WASD resumes and steers.
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(page.locator(".game-screen")).toHaveClass(/phase-paused/);
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ㄇ",
+        code: "KeyA",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(page.locator(".game-screen")).toHaveClass(/phase-playing/);
+});
+
+
 

@@ -6,6 +6,7 @@ import {
   useI18n,
   type LanguageCode,
 } from "../game/i18n";
+import { resolveDirectionKey } from "../game/controls";
 
 export function LanguageSelector({
   onSelect,
@@ -35,6 +36,9 @@ export function LanguageSelector({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        setOpen(false);
+      } else if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && resolveDirectionKey(event)) {
+        // Let WASD close an open language menu and immediately steer the snake.
         setOpen(false);
       }
     };

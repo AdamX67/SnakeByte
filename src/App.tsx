@@ -74,17 +74,12 @@ import {
   recheckCodeIntegrity,
   type IntegrityResult,
 } from "./game/integrity";
+import {
+  isArrowDirectionEvent,
+  resolveDirectionKey,
+  resolveHotkey,
+} from "./game/controls";
 
-const DIRECTIONS: Record<string, Direction> = {
-  ArrowUp: "up",
-  ArrowDown: "down",
-  ArrowLeft: "left",
-  ArrowRight: "right",
-  w: "up",
-  s: "down",
-  a: "left",
-  d: "right",
-};
 type Dialog =
   | { type: "help" }
   | { type: "mode"; mode: Mode }
@@ -380,6 +375,16 @@ export default function App() {
     [],
   );
 
+  useEffect(() => {
+    if (
+      !document.activeElement ||
+      document.activeElement === document.body ||
+      document.activeElement === document.documentElement
+    ) {
+      focusScreen();
+    }
+  }, [focusScreen]);
+
   const changeLanguage = useCallback(
     (next: LanguageCode) => {
       const normalized = normalizeLanguage(next);
@@ -577,8 +582,10 @@ export default function App() {
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (dialog || event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target as HTMLElement;
-      const input = target instanceof HTMLInputElement ? target : null;
+      const rawTarget = event.target;
+      const element = rawTarget instanceof Element ? rawTarget : null;
+      const htmlTarget = rawTarget instanceof HTMLElement ? rawTarget : null;
+      const input = rawTarget instanceof HTMLInputElement ? rawTarget : null;
       const textEntry =
         !!input &&
         ["text", "search", "email", "password", "tel", "url"].includes(
@@ -587,12 +594,13 @@ export default function App() {
       // Range, number, and color controls do not consume letter keys. Let
       // WASD steer even when one of them retains focus after a dialog.
       if (
-        target.isContentEditable ||
+        htmlTarget?.isContentEditable ||
         textEntry ||
-        /^(TEXTAREA|SELECT)$/.test(target.tagName)
+        (element && /^(TEXTAREA|SELECT)$/.test(element.tagName))
       )
         return;
-      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+
+      const key = resolveHotkey(event);
       if (!event.repeat) {
         const eggKey = normalizeEggKey(key);
         const konami = advanceSequence(
@@ -606,26 +614,39 @@ export default function App() {
         wordBuffer.current = word.buffer;
         if (word.matched && game.phase === "ready") triggerEgg("byteCabinet");
       }
-      if (DIRECTIONS[key]) {
+
+      const direction = resolveDirectionKey(event);
+      if (direction) {
         // A focused range/number input should keep native Arrow key editing.
         if (
-          key.startsWith("Arrow") &&
+          isArrowDirectionEvent(event) &&
           input &&
           (input.type === "range" || input.type === "number")
         )
           return;
         event.preventDefault();
-        if (
+        if (game.phase === "playing") {
+          game.turn(direction);
+        } else if (!event.repeat && game.phase === "ready") {
+          steer(direction);
+        } else if (
           !event.repeat &&
-          (game.phase === "playing" || game.phase === "ready")
-        )
-          steer(DIRECTIONS[key]);
+          game.phase === "paused" &&
+          !isArrowDirectionEvent(event) &&
+          konamiBuffer.current.length === 0
+        ) {
+          audio.unlock();
+          game.resume();
+          game.turn(direction);
+          focusScreen();
+        }
         return;
       }
+
       if (event.repeat) return;
       if (key === " " || key === "Enter") {
         if (
-          target.closest("button, a") &&
+          element?.closest("button, a") &&
           !(
             key === " " &&
             (game.phase === "playing" || game.phase === "paused")
@@ -667,9 +688,11 @@ export default function App() {
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   }, [
+    audio,
     game,
     dialog,
     expanded,
+    focusScreen,
     start,
     steer,
     togglePause,
@@ -767,15 +790,16 @@ export default function App() {
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     // Touch input is handled by the native non-passive listener above.
     if (event.pointerType === "touch") return;
-    const target = event.target as HTMLElement | null;
-    if (game.phase !== "playing" || target?.closest?.("button")) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("button, a, input, select, textarea, label")) return;
+    focusScreen();
+    if (game.phase !== "playing") return;
     swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
       /* Pointer moves still bubble without capture. */
     }
-    focusScreen();
   }
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === "touch") return;
@@ -826,7 +850,20 @@ export default function App() {
 
   return (
     <I18nProvider language={language} onLanguageChange={changeLanguage}>
-      <div className="app">
+      <div
+        className="app"
+        onPointerDown={(event) => {
+          if (dialog) return;
+          const target = event.target instanceof Element ? event.target : null;
+          if (
+            target?.closest(
+              "button, a, input, select, textarea, label, dialog, [role='listbox']",
+            )
+          )
+            return;
+          focusScreen();
+        }}
+      >
         <a className="skip-link" href="#arcade-main">
           {t.skipToGame}
         </a>
