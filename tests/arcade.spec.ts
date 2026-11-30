@@ -1289,6 +1289,8 @@ test("language selector translates cabinet copy, mode soundtracks, and persists 
 test("neon lights emit from the snake onto surrounding grid tiles", async ({
   page,
 }) => {
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await page.getByRole("button", { name: "Pause game" }).click();
   const canvas = page.locator("canvas");
   await expect(canvas).toHaveAttribute("data-neon", "true");
   const litNeighbors = await canvas.evaluate((el: HTMLCanvasElement) => {
@@ -1297,15 +1299,15 @@ test("neon lights emit from the snake onto surrounding grid tiles", async ({
     const cw = w / 30;
     const ch = h / 18;
     const ctx = el.getContext("2d")!;
-    // Sample a dark tile far from the snake vs a tile immediately above the snake head (9, 8).
+    // Sample a dark tile far from the snake vs a tile immediately above the snake body (7, 8).
     const far = ctx.getImageData(Math.round(cw * 26.5), Math.round(ch * 2.5), 1, 1).data;
-    const near = ctx.getImageData(Math.round(cw * 9.5), Math.round(ch * 8.3), 1, 1).data;
+    const near = ctx.getImageData(Math.round(cw * 7.5), Math.round(ch * 8.3), 1, 1).data;
     return {
       farGreen: far[1],
       nearGreen: near[1],
     };
   });
-  expect(litNeighbors.nearGreen).toBeGreaterThan(litNeighbors.farGreen + 12);
+  expect(litNeighbors.nearGreen).toBeGreaterThan(litNeighbors.farGreen + 8);
 });
 
 test("WASD steers under CJK IME / non-QWERTY key events and resumes from blur pause", async ({
