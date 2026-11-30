@@ -1,5 +1,7 @@
 :root {
-  font-family: "Plex Mono", monospace;
+  font-family: "Plex Mono", "PingFang TC", "Hiragino Sans", "Yu Gothic",
+    "Apple SD Gothic Neo", "Malgun Gothic", "Microsoft JhengHei", monospace,
+    system-ui;
   color: #e5e6df;
   background: #101214;
   font-synthesis: none;
@@ -8,8 +10,12 @@
   -moz-osx-font-smoothing: grayscale;
   --lime: #b6ee77;
   --muted: #93969a;
-  --pixel: Pixel, monospace;
-  --mono: "Plex Mono", monospace;
+  --pixel: Pixel, "PingFang TC", "Hiragino Sans", "Yu Gothic",
+    "Apple SD Gothic Neo", "Malgun Gothic", "Microsoft JhengHei", monospace,
+    system-ui;
+  --mono: "Plex Mono", "PingFang TC", "Hiragino Sans", "Yu Gothic",
+    "Apple SD Gothic Neo", "Malgun Gothic", "Microsoft JhengHei", monospace,
+    system-ui;
   --line: #34363a;
 }
 

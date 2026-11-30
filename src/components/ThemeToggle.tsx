@@ -1,3 +1,5 @@
+import { useI18n } from "../game/i18n";
+
 export function ThemeToggle({
   theme,
   onToggle,
@@ -5,18 +7,13 @@ export function ThemeToggle({
   theme: "dark" | "light";
   onToggle: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <button
       type="button"
       className={`theme-toggle ${theme === "dark" ? "theme-toggle-dark" : "theme-toggle-light"}`}
-      aria-label={
-        theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-      }
-      title={
-        theme === "dark"
-          ? "Dark mode active. Switch to light mode."
-          : "Light mode active. Switch to dark mode."
-      }
+      aria-label={theme === "dark" ? t.theme.switchLight : t.theme.switchDark}
+      title={theme === "dark" ? t.theme.titleDark : t.theme.titleLight}
       data-testid="theme-toggle"
       onClick={onToggle}
     >
@@ -31,8 +28,8 @@ export function ThemeToggle({
         />
       </svg>
       <span className="theme-toggle-label">
-        <span>{theme === "dark" ? "Dark mode" : "Light mode"}</span>
-        <small>{theme === "dark" ? "On" : "Off"}</small>
+        <span>{theme === "dark" ? t.theme.darkMode : t.theme.lightMode}</span>
+        <small>{theme === "dark" ? t.theme.on : t.theme.off}</small>
       </span>
     </button>
   );

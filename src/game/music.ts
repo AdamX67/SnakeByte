@@ -2,32 +2,54 @@ import type { Mode, Phase } from "./engine";
 
 type Note = string | null;
 
+export type TrackId = "meadow" | "neon" | "overdrive";
+export type GrooveStyle = "meadow" | "funk" | "boss";
+
 export type MusicPattern = {
+  trackId: TrackId;
   tempo: number;
+  leadWave: OscillatorType;
+  leadSubWave?: OscillatorType;
+  leadDetuneCents?: number;
+  leadCutoffHz: number;
+  bassWave: OscillatorType;
+  arpWave: OscillatorType;
+  groove: GrooveStyle;
+  previewNotes: readonly string[];
   lead: readonly Note[];
+  leadB: readonly Note[];
   bass: readonly Note[];
+  bassB: readonly Note[];
   arp: readonly Note[];
+  arpB: readonly Note[];
+  harmony: readonly Note[];
 };
 
 const SEMITONES: Record<string, number> = {
   C: 0,
   "C#": 1,
+  Db: 1,
   D: 2,
   "D#": 3,
+  Eb: 3,
   E: 4,
   F: 5,
   "F#": 6,
+  Gb: 6,
   G: 7,
   "G#": 8,
+  Ab: 8,
   A: 9,
   "A#": 10,
+  Bb: 10,
   B: 11,
 };
 
 export function noteFrequency(note: string, transpose = 0) {
-  const match = /^([A-G]#?)(-?\d)$/.exec(note);
+  const match = /^([A-G](?:#|b)?)(-?\d)$/.exec(note);
   if (!match) return 0;
   const semitone = SEMITONES[match[1]];
+  if (semitone === undefined) return 0;
   const octave = Number.parseInt(match[2], 10);
   const midi = (octave + 1) * 12 + semitone;
   return 440 * Math.pow(2, (midi - 69 + transpose) / 12);
@@ -36,66 +58,153 @@ export function noteFrequency(note: string, transpose = 0) {
 export function phaseGain(phase: Phase) {
   switch (phase) {
     case "playing":
-      return 0.18;
+      return 0.19;
     case "ready":
-      return 0.1;
+      return 0.115;
     default:
       return 0.0001;
   }
 }
 
+/**
+ * Three distinct original chiptune compositions — each mode has its own key,
+ * scale, harmonic progression, synth timbre, bass groove, counter-melody, and
+ * drum kit rather than merely speeding up the same pattern.
+ */
 export const MUSIC_PATTERNS: Record<Mode, MusicPattern> = {
   easy: {
-    tempo: 108,
+    trackId: "meadow",
+    tempo: 110,
+    leadWave: "triangle",
+    leadSubWave: "sine",
+    leadDetuneCents: 4,
+    leadCutoffHz: 2300,
+    bassWave: "triangle",
+    arpWave: "sine",
+    groove: "meadow",
+    previewNotes: ["C5", "E5", "G5", "B5", "D6"],
+    // Warm C-major / F-Lydian pastoral melody (C -> Am)
     lead: [
-      "C5", null, "E5", null, "G5", null, "E5", null,
-      "A4", null, "C5", null, "E5", null, "D5", null,
+      "E5", "G5", "A5", null, "G5", "E5", "C5", "D5",
+      "E5", null, "C5", "A4", "C5", "D5", "E5", null,
+    ],
+    // Answering phrase (Fmaj7 -> G6)
+    leadB: [
+      "F5", "A5", "C6", null, "B5", "G5", "E5", null,
+      "D5", "E5", "G5", "A5", "G5", null, "D5", null,
     ],
     bass: [
-      "C3", null, null, null, "G2", null, null, null,
-      "A2", null, null, null, "F2", null, null, null,
+      "C3", null, "G2", null, "C3", null, "E3", null,
+      "A2", null, "E2", null, "A2", "B2", "C3", null,
+    ],
+    bassB: [
+      "F2", null, "C3", null, "F2", "G2", "A2", null,
+      "G2", null, "D3", null, "G2", "A2", "B2", null,
     ],
     arp: [
-      null, "G4", null, "C5", null, "E5", null, "G5",
-      null, "A4", null, "C5", null, "E5", null, "G4",
+      "C5", "E5", "G5", "B5", "G5", "E5", "C5", "E5",
+      "A4", "C5", "E5", "G5", "E5", "C5", "A4", "C5",
+    ],
+    arpB: [
+      "F4", "A4", "C5", "E5", "C5", "A4", "F4", "A4",
+      "G4", "B4", "D5", "E5", "D5", "B4", "G4", "B4",
+    ],
+    harmony: [
+      "C5", null, "E5", null, "C5", null, "G4", null,
+      "A4", null, "E4", null, "A4", null, "C5", null,
     ],
   },
   medium: {
-    tempo: 132,
+    trackId: "neon",
+    tempo: 126,
+    leadWave: "sawtooth",
+    leadSubWave: "triangle",
+    leadDetuneCents: 6,
+    leadCutoffHz: 2650,
+    bassWave: "triangle",
+    arpWave: "triangle",
+    groove: "funk",
+    previewNotes: ["D5", "F5", "G5", "A5", "B5", "D6"],
+    // Syncopated D-Dorian 16-bit synth-funk hook (Dm7 -> G9)
     lead: [
-      "D5", null, "F5", null, "A5", null, "F5", null,
-      "C5", null, "E5", null, "G5", null, "F5", null,
+      "D5", null, "F5", "G5", null, "A5", "C6", "A5",
+      "B5", null, "G5", "F5", "D5", "F5", "G5", null,
+    ],
+    // Dorian funk turnaround (Dm9 -> Cmaj7 -> A7)
+    leadB: [
+      "A5", null, "C6", "D6", null, "C6", "A5", "G5",
+      "F5", "G5", "A5", null, "G5", "F5", "E5", null,
     ],
     bass: [
-      "D3", null, null, null, "A2", null, null, null,
-      "C3", null, null, null, "G2", null, null, null,
+      "D2", "D3", null, "D2", "F2", null, "G2", "G#2",
+      "A2", null, "G2", "G3", null, "G2", "A2", "C3",
+    ],
+    bassB: [
+      "D2", "D3", null, "F2", "G2", null, "A2", "D3",
+      "C2", "C3", null, "B2", "A2", null, "E2", "A2",
     ],
     arp: [
-      null, "A4", null, "D5", null, "F5", null, "A5",
-      null, "G4", null, "C5", null, "E5", null, "G5",
+      "F4", "A4", null, "C5", "F4", "A4", "C5", null,
+      "G4", "B4", null, "D5", "G4", "B4", "D5", "F5",
+    ],
+    arpB: [
+      "F4", "A4", "C5", null, "E4", "G4", "B4", null,
+      "E4", "G4", "C5", null, "C#4", "E4", "G4", "A4",
+    ],
+    harmony: [
+      "A4", null, null, "Bb4", null, "F5", null, "E5",
+      "D5", null, null, "B4", null, "A4", "B4", null,
     ],
   },
   hard: {
-    tempo: 156,
+    trackId: "overdrive",
+    tempo: 148,
+    leadWave: "square",
+    leadSubWave: "sawtooth",
+    leadDetuneCents: 8,
+    leadCutoffHz: 3400,
+    bassWave: "sawtooth",
+    arpWave: "square",
+    groove: "boss",
+    previewNotes: ["E5", "G5", "B5", "D#6", "E6"],
+    // Dramatic E-Harmonic-Minor cyber boss theme (Em -> Cmaj7 -> B7)
     lead: [
-      "E5", null, "G5", null, "B5", null, "G5", null,
-      "D5", null, "F#5", null, "A5", null, "G5", null,
+      "E5", "G5", "B5", "E6", "D#6", "B5", "G5", "F#5",
+      "G5", "A5", "B5", null, "C6", "B5", "A5", "G5",
+    ],
+    // Climactic neo-classical ascent (Am -> F#dim7 -> B7)
+    leadB: [
+      "A5", "C6", "E6", null, "D#6", "C6", "B5", "A5",
+      "G5", "B5", "E6", "F#6", "D#6", null, "B5", null,
     ],
     bass: [
-      "E3", null, null, null, "B2", null, null, null,
-      "C3", null, null, null, "G2", null, null, null,
+      "E2", "E3", "E2", "E3", "G2", "G3", "F#2", "F#3",
+      "E2", "E3", "C2", "C3", "B1", "B2", "D#2", "B2",
+    ],
+    bassB: [
+      "A1", "A2", "A1", "A2", "C2", "C3", "A1", "A2",
+      "B1", "B2", "F#2", "B2", "D#2", "B2", "F#2", "D#2",
     ],
     arp: [
-      null, "B4", null, "E5", null, "G5", null, "B5",
-      null, "A4", null, "D5", null, "F#5", null, "A5",
+      "E5", "G5", "B5", "G5", "E5", "B5", "G5", "E5",
+      "C5", "E5", "G5", "E5", "D#5", "F#5", "B5", "F#5",
+    ],
+    arpB: [
+      "A4", "C5", "E5", "A5", "E5", "C5", "A4", "C5",
+      "B4", "D#5", "F#5", "B5", "F#5", "D#5", "B4", "D#5",
+    ],
+    harmony: [
+      "B4", null, "E5", "G5", "F#5", null, "E5", "D#5",
+      "E5", null, "G5", null, "A5", "G5", "F#5", "D#5",
     ],
   },
 };
 
 /**
- * Tiny look-ahead chiptune sequencer. It schedules Web Audio nodes only while
- * the cabinet is active and uses no files, timers for playback buffers, or
- * network requests. All sound is generated locally from oscillators and noise.
+ * Look-ahead Web Audio chiptune synthesizer & sequencer.
+ * Generates three distinct multi-voice soundtracks locally from oscillators,
+ * resonant filters, and shaped noise with zero external audio files or network
+ * requests.
  */
 export class ArcadeMusic {
   private context: AudioContext | null = null;
@@ -107,6 +216,7 @@ export class ArcadeMusic {
   private phase: Phase = "ready";
   private step = 0;
   private nextTime = 0;
+  private previewUntil = 0;
 
   start(context: AudioContext) {
     if (!this.enabled) return;
@@ -118,7 +228,7 @@ export class ArcadeMusic {
     }
     if (this.timer === null) {
       this.applyGain();
-      this.nextTime = context.currentTime + 0.06;
+      this.nextTime = context.currentTime + 0.05;
       this.timer = window.setInterval(() => this.schedule(), 25);
     }
   }
@@ -132,8 +242,24 @@ export class ArcadeMusic {
     if (this.context) this.start(this.context);
   }
 
-  setMode(mode: Mode) {
+  setMode(mode: Mode, preview = false) {
+    const changed = this.mode !== mode;
     this.mode = mode;
+    if (changed || preview) {
+      // Restart cleanly at bar 1 beat 1 so the player immediately hears the
+      // selected mode's melody, harmony, timbre, and groove.
+      this.step = 0;
+      if (this.context) {
+        if (preview) {
+          this.previewUntil = this.context.currentTime + 2.8;
+        }
+        this.nextTime = Math.min(
+          Math.max(this.nextTime, this.context.currentTime + 0.03),
+          this.context.currentTime + 0.06,
+        );
+        this.applyGain();
+      }
+    }
   }
 
   setPhase(phase: Phase) {
@@ -162,9 +288,16 @@ export class ArcadeMusic {
   private applyGain() {
     if (!this.gain || !this.context) return;
     const now = this.context.currentTime;
-    const target = this.enabled ? phaseGain(this.phase) : 0.0001;
+    let target = this.enabled ? phaseGain(this.phase) : 0.0001;
+    if (
+      this.enabled &&
+      this.phase === "ready" &&
+      this.previewUntil > now
+    ) {
+      target = 0.145;
+    }
     this.gain.gain.cancelScheduledValues(now);
-    this.gain.gain.setTargetAtTime(target, now, 0.06);
+    this.gain.gain.setTargetAtTime(target, now, 0.055);
   }
 
   private schedule() {
@@ -180,13 +313,28 @@ export class ArcadeMusic {
       this.phase === "won"
     )
       return;
+    if (
+      this.phase === "ready" &&
+      this.previewUntil > 0 &&
+      context.currentTime >= this.previewUntil
+    ) {
+      this.previewUntil = 0;
+      this.applyGain();
+    }
     // Avoid a burst of catch-up notes after a pause or suspended tab.
     if (this.nextTime < context.currentTime - 0.2)
       this.nextTime = context.currentTime + 0.03;
     const pattern = MUSIC_PATTERNS[this.mode];
     const stepDuration = 60 / pattern.tempo / 4;
     while (this.nextTime < context.currentTime + 0.14) {
-      this.scheduleStep(context, gain, pattern, this.step, this.nextTime, stepDuration);
+      this.scheduleStep(
+        context,
+        gain,
+        pattern,
+        this.step,
+        this.nextTime,
+        stepDuration,
+      );
       this.nextTime += stepDuration;
       this.step = (this.step + 1) % 64;
     }
@@ -202,57 +350,202 @@ export class ArcadeMusic {
   ) {
     const index = step % 16;
     const bar = Math.floor(step / 16) % 4;
-    const transpose = [0, 0, 2, -2][bar];
-    const lead = pattern.lead[index];
-    const bass = pattern.bass[index];
-    const arp = pattern.arp[index];
+    const usePhraseB = bar === 1 || bar === 3;
+    const isPlaying = this.phase === "playing";
+    const filterScale = isPlaying ? 1 : 0.72;
+
+    const lead = (usePhraseB ? pattern.leadB : pattern.lead)[index];
+    const bass = (usePhraseB ? pattern.bassB : pattern.bass)[index];
+    const arp = (usePhraseB ? pattern.arpB : pattern.arp)[index];
+    const harmony = pattern.harmony[index];
 
     if (lead) {
-      this.tone(
+      const freq = noteFrequency(lead);
+      const leadDuration =
+        pattern.groove === "meadow"
+          ? duration * 0.95
+          : pattern.groove === "funk"
+            ? duration * 0.76
+            : duration * 0.84;
+      this.synthVoice(
         context,
         gain,
         at,
-        duration * 0.82,
-        noteFrequency(lead, transpose),
-        "square",
-        0.16,
+        leadDuration,
+        freq,
+        pattern.leadWave,
+        isPlaying ? 0.145 : 0.13,
+        pattern.leadCutoffHz * filterScale,
+        pattern.groove === "funk" ? pattern.leadCutoffHz * 0.36 : undefined,
       );
+      if (pattern.leadSubWave) {
+        this.synthVoice(
+          context,
+          gain,
+          at,
+          leadDuration * 0.9,
+          freq,
+          pattern.leadSubWave,
+          isPlaying ? 0.055 : 0.045,
+          pattern.leadCutoffHz * filterScale,
+          undefined,
+          pattern.leadDetuneCents ?? 0,
+        );
+      }
     }
+
     if (bass) {
-      this.tone(
+      const bassFreq = noteFrequency(bass);
+      const bassDuration =
+        pattern.groove === "boss"
+          ? duration * 0.9
+          : pattern.groove === "funk"
+            ? duration * 1.15
+            : duration * 1.75;
+      this.synthVoice(
         context,
         gain,
         at,
-        duration * 1.8,
-        noteFrequency(bass, transpose),
+        bassDuration,
+        bassFreq,
+        pattern.bassWave,
+        pattern.groove === "boss" ? 0.105 : 0.135,
+        pattern.groove === "boss" ? 950 : 1200,
+      );
+    }
+
+    if (harmony) {
+      this.synthVoice(
+        context,
+        gain,
+        at,
+        duration * 1.1,
+        noteFrequency(harmony),
         "triangle",
-        0.13,
+        isPlaying ? 0.055 : 0.04,
+        1800 * filterScale,
       );
     }
-    if (this.phase !== "playing") return;
+
     if (arp) {
-      this.tone(
+      const arpOctave = pattern.groove === "meadow" ? 1 : 1;
+      this.synthVoice(
         context,
         gain,
         at,
-        duration * 0.45,
-        noteFrequency(arp, transpose) * 2,
-        "square",
-        0.045,
+        duration * 0.52,
+        noteFrequency(arp) * arpOctave,
+        pattern.arpWave,
+        isPlaying ? 0.048 : 0.032,
+        2400 * filterScale,
       );
     }
-    if (index === 0 || index === 8) {
-      this.tone(context, gain, at, 0.12, 130, "sine", 0.12, 45);
-    }
-    if (index === 4 || index === 12) {
-      this.noiseHit(context, gain, at, 0.09, 0.055, "bandpass", 1700);
-    }
-    if (index % 2 === 0) {
-      this.noiseHit(context, gain, at, 0.035, 0.025, "highpass", 6200);
-    }
+
+    this.schedulePercussion(context, gain, pattern.groove, index, at, isPlaying);
   }
 
-  private tone(
+  private schedulePercussion(
+    context: AudioContext,
+    gain: GainNode,
+    groove: GrooveStyle,
+    index: number,
+    at: number,
+    isPlaying: boolean,
+  ) {
+    if (!isPlaying) {
+      // Subtle characterful pulse on the title screen so each mode's rhythm
+      // signature is audible when previewing Easy / Medium / Hard.
+      if (groove === "meadow" && (index === 4 || index === 12)) {
+        this.noiseHit(context, gain, at, 0.03, 0.014, "bandpass", 2400);
+      } else if (groove === "funk" && index % 4 === 2) {
+        this.noiseHit(context, gain, at, 0.04, 0.018, "highpass", 5800);
+      } else if (groove === "boss" && index % 2 === 0) {
+        this.noiseHit(context, gain, at, 0.025, 0.016, "highpass", 6600);
+      }
+      return;
+    }
+
+    if (groove === "meadow") {
+      if (index === 0 || index === 10) {
+        this.drumKick(context, gain, at, 112, 46, 0.105);
+      }
+      if (index === 4 || index === 12) {
+        this.noiseHit(context, gain, at, 0.065, 0.038, "bandpass", 2100);
+      }
+      if (index % 4 === 2) {
+        this.noiseHit(context, gain, at, 0.03, 0.018, "highpass", 6400);
+      }
+      return;
+    }
+
+    if (groove === "funk") {
+      if (index === 0 || index === 6 || index === 10) {
+        this.drumKick(context, gain, at, 138, 44, 0.125);
+      }
+      if (index === 4 || index === 12) {
+        this.noiseHit(context, gain, at, 0.09, 0.058, "bandpass", 1750);
+      } else if (index === 7 || index === 15) {
+        this.noiseHit(context, gain, at, 0.04, 0.022, "bandpass", 2200);
+      }
+      if (index % 2 === 0) {
+        this.noiseHit(
+          context,
+          gain,
+          at,
+          index % 4 === 2 ? 0.055 : 0.028,
+          index % 4 === 2 ? 0.028 : 0.018,
+          "highpass",
+          5900,
+        );
+      }
+      return;
+    }
+
+    // "boss" overdrive groove
+    if (index === 0 || index === 3 || index === 8 || index === 10) {
+      this.drumKick(context, gain, at, 150, 42, 0.135);
+    }
+    if (index === 4 || index === 12) {
+      this.noiseHit(context, gain, at, 0.095, 0.065, "bandpass", 1650);
+    }
+    this.noiseHit(
+      context,
+      gain,
+      at,
+      index % 2 === 0 ? 0.032 : 0.02,
+      index % 2 === 0 ? 0.025 : 0.014,
+      "highpass",
+      6800,
+    );
+  }
+
+  private drumKick(
+    context: AudioContext,
+    output: GainNode,
+    at: number,
+    startFreq: number,
+    endFreq: number,
+    volume: number,
+  ) {
+    const oscillator = context.createOscillator();
+    const envelope = context.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(startFreq, at);
+    oscillator.frequency.exponentialRampToValueAtTime(endFreq, at + 0.11);
+    envelope.gain.setValueAtTime(0.0001, at);
+    envelope.gain.exponentialRampToValueAtTime(volume, at + 0.006);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
+    oscillator.connect(envelope);
+    envelope.connect(output);
+    oscillator.start(at);
+    oscillator.stop(at + 0.14);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      envelope.disconnect();
+    };
+  }
+
+  private synthVoice(
     context: AudioContext,
     output: GainNode,
     at: number,
@@ -260,24 +553,42 @@ export class ArcadeMusic {
     frequency: number,
     type: OscillatorType,
     volume: number,
-    endFrequency?: number,
+    cutoffHz: number,
+    endCutoffHz?: number,
+    detuneCents = 0,
   ) {
     if (!Number.isFinite(frequency) || frequency <= 0) return;
     const oscillator = context.createOscillator();
+    const filter = context.createBiquadFilter();
     const envelope = context.createGain();
+
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, at);
-    if (endFrequency)
-      oscillator.frequency.exponentialRampToValueAtTime(endFrequency, at + duration);
+    if (detuneCents !== 0) {
+      oscillator.detune.setValueAtTime(detuneCents, at);
+    }
+
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(cutoffHz, at);
+    if (endCutoffHz && endCutoffHz > 40) {
+      filter.frequency.exponentialRampToValueAtTime(
+        endCutoffHz,
+        at + Math.max(0.04, duration * 0.85),
+      );
+    }
+
     envelope.gain.setValueAtTime(0.0001, at);
     envelope.gain.exponentialRampToValueAtTime(volume, at + 0.008);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-    oscillator.connect(envelope);
+
+    oscillator.connect(filter);
+    filter.connect(envelope);
     envelope.connect(output);
     oscillator.start(at);
     oscillator.stop(at + duration + 0.02);
     oscillator.onended = () => {
       oscillator.disconnect();
+      filter.disconnect();
       envelope.disconnect();
     };
   }
@@ -304,8 +615,9 @@ export class ArcadeMusic {
     const envelope = context.createGain();
     source.buffer = this.noise;
     filter.type = filterType;
-    filter.frequency.value = frequency;
-    envelope.gain.setValueAtTime(volume, at);
+    filter.frequency.setValueAtTime(frequency, at);
+    envelope.gain.setValueAtTime(0.0001, at);
+    envelope.gain.exponentialRampToValueAtTime(volume, at + 0.004);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
     source.connect(filter);
     filter.connect(envelope);

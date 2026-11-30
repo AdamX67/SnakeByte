@@ -1,5 +1,10 @@
 import { isPersistenceTrusted } from "./integrity";
 import { MODES, type Mode } from "./engine";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+  type LanguageCode,
+} from "./i18n";
 import { DEFAULT_SNAKE_COLOR, normalizeSnakeColor } from "./snakeColor";
 import {
   DEFAULT_GAME_RULES,
@@ -14,6 +19,7 @@ const SCORES_KEY = "scores";
 const SNAKE_COLOR_KEY = "snakeColor";
 const RULES_KEY = "rules";
 const THEME_KEY = "theme";
+const LANGUAGE_KEY = "language";
 const LEGACY_NETWORK_KEYS = ["liveEntries", "liveProfile", "best"];
 export const MAX_SAVED_RUNS = 20;
 export const RESERVED_CLASSIC_SLOTS = 5;
@@ -79,6 +85,16 @@ export function readTheme(): Theme {
 
 export function saveTheme(theme: Theme) {
   saveSetting(THEME_KEY, theme);
+}
+
+export function readLanguage(): LanguageCode {
+  return normalizeLanguage(readSetting<unknown>(LANGUAGE_KEY, DEFAULT_LANGUAGE));
+}
+
+export function saveLanguage(language: unknown): LanguageCode {
+  const normalized = normalizeLanguage(language);
+  saveSetting(LANGUAGE_KEY, normalized);
+  return normalized;
 }
 
 /** Remove network-era artifacts from older releases; never touch local scores. */

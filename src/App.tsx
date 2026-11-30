@@ -8,9 +8,9 @@ import {
 import { Icon } from "./components/Icon";
 import { GameCanvas } from "./components/GameCanvas";
 import { SidePanel } from "./components/SidePanel";
+import { LanguageSelector } from "./components/LanguageSelector";
 import {
   COLS,
-  MODES,
   ROWS,
   SnakeEngine,
   type Direction,
@@ -18,17 +18,26 @@ import {
 } from "./game/engine";
 import { ArcadeAudio } from "./game/audio";
 import {
+  DEFAULT_LANGUAGE,
+  I18nProvider,
+  normalizeLanguage,
+  TRANSLATIONS,
+  type LanguageCode,
+} from "./game/i18n";
+import {
   clearScores,
   cleanupLegacyRemoteData,
   formatScore,
   newScoreEntry,
   readGameRules,
+  readLanguage,
   readMode,
   readScores,
   readSetting,
   readSnakeColor,
   readTheme,
   saveGameRules,
+  saveLanguage,
   saveScores,
   saveSetting,
   saveSnakeColor,
@@ -94,6 +103,7 @@ export default function App() {
   const [audio] = useState(() => new ArcadeAudio());
   const [view, setView] = useState(() => game.snapshot());
   const [theme, setTheme] = useState<"dark" | "light">(readTheme);
+  const [language, setLanguage] = useState<LanguageCode>(readLanguage);
   const [sound, setSound] = useState(() => readSetting("sound", true) === true);
   const [musicOn, setMusicOn] = useState(
     () => readSetting("music", true) === true,
@@ -126,6 +136,8 @@ export default function App() {
     null,
   );
 
+  const t = TRANSLATIONS[language];
+
   const triggerEgg = useCallback(
     (kind: EggKind) => {
       const details = EGG_DETAILS[kind];
@@ -136,10 +148,7 @@ export default function App() {
         id: Date.now() + Math.random(),
         expiresAt: Date.now() + details.duration,
       });
-      if (
-        game.phase === "playing" &&
-        !prefersReducedMotion()
-      ) {
+      if (game.phase === "playing" && !prefersReducedMotion()) {
         game.shake = Math.max(game.shake, 3.5);
         game.burst(
           game.snake[0] ?? {
@@ -168,6 +177,12 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     saveTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dataset.lang = language;
+    saveLanguage(language);
+  }, [language]);
 
   useEffect(() => {
     audio.setSfxEnabled(sound);
@@ -223,6 +238,7 @@ export default function App() {
       setSavedRank(null);
       setNewBest(false);
       setSnakeColor(DEFAULT_SNAKE_COLOR);
+      setLanguage(DEFAULT_LANGUAGE);
       game.ready();
     };
     const interval = window.setInterval(() => void verify(), 30_000);
@@ -344,6 +360,8 @@ export default function App() {
         scoresRef.current = next;
         sessionBestRef.current = next[0]?.score ?? 0;
         setScores(next);
+      } else if (event.key?.endsWith("snakebyte.v1.language")) {
+        setLanguage(readLanguage());
       }
     };
     document.addEventListener("visibilitychange", onHidden);
@@ -361,6 +379,18 @@ export default function App() {
     () => screen.current?.focus({ preventScroll: true }),
     [],
   );
+
+  const changeLanguage = useCallback(
+    (next: LanguageCode) => {
+      const normalized = normalizeLanguage(next);
+      audio.unlock();
+      audio.play("select");
+      setLanguage(normalized);
+      focusScreen();
+    },
+    [audio, focusScreen],
+  );
+
   const start = useCallback(
     (mode?: Mode) => {
       audio.unlock();
@@ -413,17 +443,21 @@ export default function App() {
 
   function chooseMode(mode: Mode) {
     if (mode === game.mode) {
+      if (game.phase === "ready") {
+        audio.selectMode(mode);
+      }
       focusScreen();
       return;
     }
-    audio.unlock();
-    audio.play("select");
     if (game.phase === "playing" || game.phase === "paused") {
+      audio.unlock();
+      audio.play("select");
       openDialog({ type: "mode", mode });
       return;
     }
     if (game.phase === "over" || game.phase === "won") game.ready();
     game.setMode(mode);
+    audio.selectMode(mode);
     saveSetting("mode", mode);
     focusScreen();
   }
@@ -776,727 +810,756 @@ export default function App() {
     setTheme((current) => (current === "dark" ? "light" : "dark"));
   const status =
     view.grace > 0 && view.phase === "playing"
-      ? "Recovery grace"
+      ? t.status.recoveryGrace
       : {
-          ready: "Awaiting input",
-          playing: "Run in progress",
-          paused: "Game paused",
-          over: "Run complete",
-          won: "Board cleared",
+          ready: t.status.ready,
+          playing: t.status.playing,
+          paused: t.status.paused,
+          over: t.status.over,
+          won: t.status.won,
         }[view.phase];
 
+  const switchIntro =
+    dialog?.type === "mode"
+      ? t.dialogs.switchIntro(t.modes[dialog.mode].label)
+      : null;
+
   return (
-    <div className="app">
-      <a className="skip-link" href="#arcade-main">
-        Skip to game
-      </a>
-      <header className="site-header">
-        <div className="page-width header-inner">
-          <div className="brand" aria-label="Bit Arcade">
-            <Icon name="alien" size={33} />
-            <span>
-              BIT<span className="brand-gap"> </span>ARCADE
-            </span>
-          </div>
-          <nav className="header-actions" aria-label="Arcade controls">
-            <button
-              type="button"
-              className="help-button"
-              aria-label="How to play"
-              onClick={() => openDialog({ type: "help" })}
-            >
-              <Icon name="help" size={16} />
-              <span>How to play</span>
-            </button>
-            <span className="header-divider" />
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            <span className="header-divider" />
-            <button
-              type="button"
-              className={`sound-button ${sound ? "sound-enabled" : ""}`}
-              aria-label={sound ? "Mute sound" : "Enable sound"}
-              aria-pressed={sound}
-              onClick={() => {
-                audio.setSfxEnabled(!sound);
-                if (!sound) {
-                  audio.unlock();
-                  audio.play("select");
-                }
-                setSound(!sound);
-              }}
-            >
-              <Icon name={sound ? "sound" : "mute"} size={16} />
-              <span>Sound {sound ? "on" : "off"}</span>
-            </button>
-            <button
-              type="button"
-              className={`sound-button music-button ${musicOn ? "sound-enabled" : ""}`}
-              aria-label={musicOn ? "Mute music" : "Enable music"}
-              aria-pressed={musicOn}
-              data-testid="music-toggle"
-              onClick={() => {
-                const next = !musicOn;
-                audio.setMusicEnabled(next);
-                if (next) {
-                  audio.unlock();
-                  audio.play("select");
-                }
-                setMusicOn(next);
-              }}
-            >
-              <Icon name={musicOn ? "music" : "mute"} size={16} />
-              <span>Music {musicOn ? "on" : "off"}</span>
-            </button>
-            <button
-              type="button"
-              className="help-button rules-button"
-              aria-label="Game rules"
-              title="Game rules (G)"
-              data-testid="rules-button"
-              onClick={openRules}
-            >
-              <Icon name="sliders" size={16} />
-              <span>Rules</span>
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      <main id="arcade-main" className="page-width main-content">
-        <div className="collection-line">
-          <div className="collection-label">
-            <span className="collection-stripes" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span>Arcade collection</span>
-            <b>/</b>
-            <span className="cartridge-no">No. 001</span>
-          </div>
-          <span
-            className={`online solo-status ${integrity.status === "reset" ? "integrity-bad" : ""}`}
-            title={
-              integrity.status === "verified"
-                ? "Build integrity verified"
-                : integrity.status === "reset"
-                  ? integrity.message
-                  : "Single-player arcade"
-            }
-            data-testid="integrity-status"
-          >
-            <i />
-            {integrity.status === "verified"
-              ? "Sealed build"
-              : integrity.status === "reset"
-                ? "Reset mode"
-                : "Solo arcade"}
-          </span>
-        </div>
-
-        {(integrity.status === "reset" || integrity.resetNotice) && (
-          <div
-            className="integrity-notice"
-            role="alert"
-            data-testid="integrity-reset"
-          >
-            <Icon name="check" size={18} />
-            <div>
-              <strong>Cabinet reset</strong>
-              <p>
-                {integrity.message}{" "}
-                {integrity.status === "reset"
-                  ? "Local scores are disabled for this session."
-                  : "New runs in this session will be saved normally."}
-              </p>
+    <I18nProvider language={language} onLanguageChange={changeLanguage}>
+      <div className="app">
+        <a className="skip-link" href="#arcade-main">
+          {t.skipToGame}
+        </a>
+        <header className="site-header">
+          <div className="page-width header-inner">
+            <div className="brand" aria-label="Bit Arcade">
+              <Icon name="alien" size={33} />
+              <span>
+                BIT<span className="brand-gap"> </span>ARCADE
+              </span>
             </div>
-          </div>
-        )}
-
-        <div className="arcade-layout">
-          <section
-            ref={cabinet}
-            className={`cabinet ${expanded ? "is-expanded" : ""}`}
-            aria-label="Snakebyte arcade cabinet"
-          >
-            <div className="cabinet-hud">
-              <div className="hud-metrics">
-                <div className="hud-metric">
-                  <Icon name="coin" size={24} />
-                  <div>
-                    <span className="metric-label">Money</span>
-                    <strong
-                      className={`score-value ${view.score ? "score-bump" : ""}`}
-                      key={`s-${view.score}`}
-                      data-testid="score"
-                    >
-                      {formatScore(view.score)}
-                    </strong>
-                  </div>
-                </div>
-                <span className="metric-separator" />
-                <div className="hud-metric best-metric">
-                  <Icon name="flag" size={25} />
-                  <div>
-                    <span className="metric-label">Best</span>
-                    <strong
-                      className="score-value best-value"
-                      data-testid="best"
-                    >
-                      {formatScore(best)}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-              <div className="hud-actions">
-                <button
-                  type="button"
-                  className="cabinet-key"
-                  onClick={togglePause}
-                  disabled={!isActive}
-                  aria-label={
-                    view.phase === "paused" ? "Resume game" : "Pause game"
+            <nav className="header-actions" aria-label={t.arcadeControls}>
+              <button
+                type="button"
+                className="help-button"
+                aria-label={t.howToPlay}
+                onClick={() => openDialog({ type: "help" })}
+              >
+                <Icon name="help" size={16} />
+                <span>{t.howToPlay}</span>
+              </button>
+              <LanguageSelector onSelect={changeLanguage} />
+              <span className="header-divider" />
+              <ThemeToggle theme={theme} onToggle={toggleTheme} />
+              <span className="header-divider" />
+              <button
+                type="button"
+                className={`sound-button ${sound ? "sound-enabled" : ""}`}
+                aria-label={sound ? t.sound.mute : t.sound.enable}
+                aria-pressed={sound}
+                onClick={() => {
+                  audio.setSfxEnabled(!sound);
+                  if (!sound) {
+                    audio.unlock();
+                    audio.play("select");
                   }
-                  title="Pause or resume (Space)"
-                >
-                  <Icon
-                    name={view.phase === "paused" ? "play" : "pause"}
-                    size={15}
-                  />
-                </button>
-                <button
-                  type="button"
-                  className="cabinet-key"
-                  onClick={() => void toggleFullscreen()}
-                  aria-label={expanded ? "Exit fullscreen" : "Enter fullscreen"}
-                  title={expanded ? "Exit fullscreen" : "Fullscreen"}
-                >
-                  <Icon name={expanded ? "collapse" : "expand"} size={15} />
-                </button>
-              </div>
-            </div>
-
-            <div className="screen-bezel">
-              <div
-                ref={screen}
-                className={`game-screen phase-${view.phase} ${egg ? "egg-active" : ""}`}
-                tabIndex={0}
-                role="region"
-                aria-label="Snakebyte game screen"
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={() => {
-                  swipe.current = null;
-                }}
-                onPointerCancel={() => {
-                  swipe.current = null;
+                  setSound(!sound);
                 }}
               >
-                {view.phase === "ready" ? (
-                  <div className="start-scene">
-                    <img
-                      className="forest-art"
-                      src={`${import.meta.env.BASE_URL}images/snakebyte-forest.webp`}
-                      alt="A bright green pixel snake meets a red apple in a moonlit mountain forest."
-                      draggable={false}
-                    />
-                    <div className="art-shade" />
-                    <div className="starfield" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                      <i />
-                      <i />
-                    </div>
-                    <div className="start-content">
-                      <div className="game-eyebrow">
-                        <i />
-                        Arcade original
-                      </div>
-                      <h1
-                        className="game-title secret-title"
-                        aria-label="Snakebyte"
-                        title="The cabinet keeps a few secrets."
-                        data-testid="secret-title"
-                        onClick={registerTitleTap}
-                      >
-                        <span>SNAKE</span>
-                        <span>BYTE</span>
-                      </h1>
-                      <p className="game-tagline">Eat. Grow. Beat your best.</p>
-                      <div className="start-actions">
-                        <button
-                          type="button"
-                          className="arcade-button"
-                          onClick={() => start()}
-                        >
-                          <Icon name="play" size={15} />
-                          Start game
-                        </button>
-                        <span className="keyboard-prompt">
-                          or press <Hotkey>Space</Hotkey>
-                        </span>
-                        <span className="touch-prompt">Tap to play</span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <GameCanvas
-                    game={game}
-                    phase={view.phase}
-                    snakeColor={snakeColor}
-                    rainbowActive={egg?.kind === "rainbow"}
-                  />
-                )}
-                <div className="screen-scanlines" aria-hidden="true" />
-                <EasterEggToast egg={egg} />
-
-                {view.phase === "paused" && (
-                  <div className="state-overlay pause-overlay">
-                    <div className="state-eyebrow">
-                      <i />
-                      Run on hold
-                    </div>
-                    <h2>Paused</h2>
-                    <p>Your next bite can wait.</p>
-                    <button
-                      type="button"
-                      className="arcade-button"
-                      onClick={togglePause}
-                    >
-                      <Icon name="play" size={14} />
-                      Resume
-                    </button>
-                    <div className="pause-actions">
-                      <button
-                        type="button"
-                        className="text-action"
-                        aria-label="Restart paused run"
-                        onClick={() => start()}
-                      >
-                        <Icon name="restart" size={13} />
-                        Restart run
-                      </button>
-                      <span />
-                      <button
-                        type="button"
-                        className="text-action"
-                        onClick={() => {
-                          game.ready();
-                          focusScreen();
-                        }}
-                      >
-                        Back to title
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {finished && (
-                  <div className="state-overlay end-overlay">
-                    <div className={`state-eyebrow ${newBest ? "record" : ""}`}>
-                      {newBest ? (
-                        <>
-                          <Icon name="trophy" size={16} />
-                          New personal best
-                        </>
-                      ) : (
-                        <>
-                          <Icon name="flag" size={15} />
-                          Run complete
-                        </>
-                      )}
-                    </div>
-                    <h2>{view.phase === "won" ? "You win!" : "Game over"}</h2>
-                    <div className="result-score">
-                      {formatScore(view.score)}
-                      <span>Coins</span>
-                    </div>
-                    <p className="run-summary">
-                      {view.apples} {view.apples === 1 ? "apple" : "apples"}
-                      <i />
-                      {MODES[view.mode].label} mode
-                    </p>
-                    {savedRank !== null && (
-                      <button
-                        type="button"
-                        className="saved-rank"
-                        onClick={openScores}
-                        aria-label="Open local leaderboard"
-                      >
-                        <Icon name="trophy" size={13} />
-                        {savedRank === 1
-                          ? "Top of the board"
-                          : `On the board at #${savedRank}`}
-                        <Icon name="right" size={11} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="arcade-button"
-                      onClick={() => start()}
-                    >
-                      <Icon name="restart" size={16} />
-                      Play again
-                    </button>
-                    <div className="end-shortcuts">
-                      <span className="keyboard-prompt">
-                        press <Hotkey>Space</Hotkey>
-                      </span>
-                      <button
-                        className="text-action"
-                        type="button"
-                        onClick={() => game.ready()}
-                      >
-                        Back to title
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="cabinet-status">
-              <span
-                className={`status-label status-${view.phase} ${view.grace > 0 ? "status-grace" : ""}`}
+                <Icon name={sound ? "sound" : "mute"} size={16} />
+                <span>{sound ? t.sound.on : t.sound.off}</span>
+              </button>
+              <button
+                type="button"
+                className={`sound-button music-button ${musicOn ? "sound-enabled" : ""}`}
+                aria-label={musicOn ? t.music.mute : t.music.enable}
+                aria-pressed={musicOn}
+                data-testid="music-toggle"
+                onClick={() => {
+                  const next = !musicOn;
+                  audio.setMusicEnabled(next);
+                  if (next) {
+                    audio.unlock();
+                    audio.play("select");
+                  }
+                  setMusicOn(next);
+                }}
               >
+                <Icon name={musicOn ? "music" : "mute"} size={16} />
+                <span>{musicOn ? t.music.on : t.music.off}</span>
+              </button>
+              <button
+                type="button"
+                className="help-button rules-button"
+                aria-label={t.rulesButton.aria}
+                title={t.rulesButton.title}
+                data-testid="rules-button"
+                onClick={openRules}
+              >
+                <Icon name="sliders" size={16} />
+                <span>{t.rulesButton.label}</span>
+              </button>
+            </nav>
+          </div>
+        </header>
+
+        <main id="arcade-main" className="page-width main-content">
+          <div className="collection-line">
+            <div className="collection-label">
+              <span className="collection-stripes" aria-hidden="true">
                 <i />
-                {status}
-                <span className="status-cursor">_</span>
+                <i />
+                <i />
               </span>
-              {view.grace > 0 && (
-                <span
-                  className="grace-chip"
-                  data-testid="grace-status"
-                  title="Wall and body bumps are free until grace expires"
-                >
-                  <Icon name="heart" size={11} />
-                  Grace active
-                </span>
-              )}
-              <div className="cabinet-detail">
-                <span data-testid="cabinet-id">SB-01</span>
-                <div className="vents" aria-hidden="true">
-                  {Array.from({ length: 7 }, (_, i) => (
-                    <i key={i} />
-                  ))}
-                </div>
-              </div>
+              <span>{t.collection.title}</span>
+              <b>/</b>
+              <span className="cartridge-no">{t.collection.cartridgeNo}</span>
             </div>
-            <div
-              className="touch-controls swipe-only"
-              aria-label="Touch steering instructions"
-            >
-              <span className="swipe-hint-icon" aria-hidden="true">
-                <Icon name="touch" size={17} />
-              </span>
-              <span className="swipe-hint-copy">
-                <strong>Swipe to steer</strong>
-                <small>Up · Down · Left · Right</small>
-              </span>
-            </div>
-          </section>
-
-          <SidePanel
-            mode={view.mode}
-            phase={view.phase}
-            apples={view.apples}
-            length={view.length}
-            pace={view.pace}
-            snakeColor={snakeColor}
-            rules={rules}
-            scores={scores}
-            latestId={latestId}
-            onMode={chooseMode}
-            onSnakeColor={applySnakeColor}
-            onOpenScores={openScores}
-            onFinishHexEdit={focusScreen}
-          />
-        </div>
-
-        <section className="controls-strip" aria-label="Keyboard shortcuts">
-          <div className="controls-heading">
-            <Icon name="keyboard" size={18} />
-            <span>Controls</span>
-          </div>
-          <div className="control-item steer-legend">
-            <span className="arrow-keys" aria-hidden="true">
-              <Hotkey>
-                <Icon name="left" size={12} />
-              </Hotkey>
-              <Hotkey>
-                <Icon name="up" size={12} />
-              </Hotkey>
-              <Hotkey>
-                <Icon name="down" size={12} />
-              </Hotkey>
-              <Hotkey>
-                <Icon name="right" size={12} />
-              </Hotkey>
-            </span>
-            <small>or</small>
-            <Hotkey>WASD</Hotkey>
-            <span>Move</span>
-          </div>
-          <button
-            type="button"
-            className="control-item shortcut-button"
-            onClick={togglePause}
-            disabled={!isActive}
-            aria-label="Pause or resume run"
-          >
-            <Hotkey>Space</Hotkey>
-            <span>{view.phase === "paused" ? "Resume" : "Pause"}</span>
-          </button>
-          <button
-            type="button"
-            className="control-item shortcut-button"
-            onClick={() => start()}
-            aria-label="Restart run"
-          >
-            <Hotkey>R</Hotkey>
-            <span>Restart</span>
-          </button>
-          <button
-            type="button"
-            className="control-item shortcut-button"
-            onClick={cycleSnakeColor}
-            aria-label="Cycle snake color"
-          >
-            <Hotkey>C</Hotkey>
-            <span>Color</span>
-          </button>
-          <button
-            type="button"
-            className="touch-ready solo-note board-shortcut"
-            onClick={openScores}
-            aria-label="Open local leaderboard"
-          >
-            <Icon name="trophy" size={14} />
-            Local leaderboard
-          </button>
-        </section>
-      </main>
-
-      <footer className="site-footer">
-        <div className="page-width footer-inner">
-          <span>
-            <Icon name="coin" size={14} />
-            No coins required
-          </span>
-          <span className="footer-build">
-            Bit Arcade <i>/</i> v1.3
             <span
-              className={`footer-firewall ${
-                firewallStatus.mode === "active"
-                  ? ""
-                  : firewallStatus.mode === "restricted"
-                    ? "firewall-restricted"
-                    : firewallStatus.mode === "dev"
-                      ? "firewall-dev"
-                      : "firewall-off"
-              }`}
-              data-testid="firewall-status"
-              title={`${firewallStatus.reason}: ${firewallStatus.rules.join(", ")}`}
+              className={`online solo-status ${integrity.status === "reset" ? "integrity-bad" : ""}`}
+              title={
+                integrity.status === "verified"
+                  ? t.collection.verifiedTitle
+                  : integrity.status === "reset"
+                    ? integrity.message
+                    : t.collection.soloTitle
+              }
+              data-testid="integrity-status"
             >
-              <Icon
-                name={
-                  firewallStatus.mode === "active" ||
-                  firewallStatus.mode === "restricted"
-                    ? "check"
-                    : firewallStatus.mode === "dev"
-                      ? "sliders"
-                      : "close"
-                }
-                size={10}
-              />
-              {firewallStatus.mode === "active"
-                ? "Firewall"
-                : firewallStatus.mode === "restricted"
-                  ? "Embedded"
-                  : firewallStatus.mode === "dev"
-                    ? "Dev mode"
-                    : "Firewall off"}
+              <i />
+              {integrity.status === "verified"
+                ? t.collection.sealedBuild
+                : integrity.status === "reset"
+                  ? t.collection.resetMode
+                  : t.collection.soloArcade}
             </span>
-            <span className="footer-pixels" aria-hidden="true">
-              <b />
-              <b />
-              <b />
-            </span>
-          </span>
-        </div>
-      </footer>
-      <div aria-live="polite" role="status" className="sr-only">
-        {view.phase === "ready"
-          ? `Ready. ${MODES[view.mode].label} difficulty. Press Space to start.`
-          : `${status}. Score ${view.score}. ${Math.max(0, view.length - rules.minimumLength)} fragments left.`}
-      </div>
+          </div>
 
-      <dialog
-        ref={dialogEl}
-        className={`arcade-dialog ${dialog?.type === "scores" ? "board-dialog" : ""} ${dialog?.type === "rules" ? "rules-dialog" : ""}`}
-        aria-labelledby="dialog-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          dismissDialog();
-        }}
-        onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const r = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < r.left ||
-            event.clientX > r.right ||
-            event.clientY < r.top ||
-            event.clientY > r.bottom
-          )
-            dismissDialog();
-        }}
-      >
-        <button
-          type="button"
-          className="dialog-close cabinet-key"
-          onClick={dismissDialog}
-          aria-label="Close dialog"
-        >
-          <Icon name="close" size={15} />
-        </button>
-        <div className="dialog-kicker">
-          <Icon
-            name={
-              dialog?.type === "scores"
-                ? "trophy"
-                : dialog?.type === "rules"
-                  ? "sliders"
-                  : "cartridge"
-            }
-            size={15}
-          />
-          {dialog?.type === "scores"
-            ? "Snakebyte / Local scoreboard"
-            : dialog?.type === "rules"
-              ? "Snakebyte / Rulebook"
-              : "Snakebyte / Field manual"}
-        </div>
-        {dialog?.type === "help" ? (
-          <>
-            <h2 id="dialog-title">How to play</h2>
-            <p className="dialog-intro">
-              You start with {rules.startingLength} chunky segments and a clear
-              run to the first apple. Eat to grow. A wall or body hit costs{" "}
-              {rules.wallCost === 1
-                ? "a fragment"
-                : `${rules.wallCost} fragments`}{" "}
-              and grants brief grace; at the minimum safe length (
-              {rules.minimumLength}), another collision ends the run. The pace
-              climbs as you eat.
-            </p>
-            <div className="manual-controls">
+          {(integrity.status === "reset" || integrity.resetNotice) && (
+            <div
+              className="integrity-notice"
+              role="alert"
+              data-testid="integrity-reset"
+            >
+              <Icon name="check" size={18} />
               <div>
-                <span>Steer</span>
-                <span>
-                  <Hotkey>Arrows</Hotkey>
-                  <small>or</small>
-                  <Hotkey>WASD</Hotkey>
-                </span>
-              </div>
-              <div>
-                <span>Pause / resume</span>
-                <Hotkey>Space</Hotkey>
-              </div>
-              <div>
-                <span>Instant restart</span>
-                <Hotkey>R</Hotkey>
-              </div>
-              <div>
-                <span>Leaderboard</span>
-                <Hotkey>H</Hotkey>
-              </div>
-              <div>
-                <span>Snake color</span>
-                <Hotkey>C</Hotkey>
-              </div>
-              <div>
-                <span>Game rules</span>
-                <Hotkey>G</Hotkey>
-              </div>
-              <div>
-                <span>On mobile</span>
-                <span className="manual-touch">Swipe in any direction</span>
-              </div>
-            </div>
-            <div className="manual-points">
-              <Icon name="apple" size={23} />
-              <div>
-                <strong>Every bite counts.</strong>
+                <strong>{t.collection.cabinetReset}</strong>
                 <p>
-                  Easy: {rules.moneyEasy} pts. Medium: {rules.moneyMedium}.
-                  Hard: {rules.moneyHard}.
-                  <br />
-                  Every {rules.goldenEvery === 5 ? "fifth" : `${rules.goldenEvery}th`}{" "}
-                  apple is golden and worth {rules.goldenMultiplier}x points.
+                  {integrity.message}{" "}
+                  {integrity.status === "reset"
+                    ? t.collection.disabledSession
+                    : t.collection.savedNormally}
                 </p>
               </div>
             </div>
-            <div className="manual-privacy-note">
-              <Icon name="disk" size={17} />
-              <p>
-                <strong>Private by design.</strong> No account, no network
-                requests. Your local leaderboard and chosen color stay in this
-                browser.
-              </p>
+          )}
+
+          <div className="arcade-layout">
+            <section
+              ref={cabinet}
+              className={`cabinet ${expanded ? "is-expanded" : ""}`}
+              aria-label={t.hud.cabinetAria}
+            >
+              <div className="cabinet-hud">
+                <div className="hud-metrics">
+                  <div className="hud-metric">
+                    <Icon name="coin" size={24} />
+                    <div>
+                      <span className="metric-label">{t.hud.money}</span>
+                      <strong
+                        className={`score-value ${view.score ? "score-bump" : ""}`}
+                        key={`s-${view.score}`}
+                        data-testid="score"
+                      >
+                        {formatScore(view.score)}
+                      </strong>
+                    </div>
+                  </div>
+                  <span className="metric-separator" />
+                  <div className="hud-metric best-metric">
+                    <Icon name="flag" size={25} />
+                    <div>
+                      <span className="metric-label">{t.hud.best}</span>
+                      <strong
+                        className="score-value best-value"
+                        data-testid="best"
+                      >
+                        {formatScore(best)}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+                <div className="hud-actions">
+                  <button
+                    type="button"
+                    className="cabinet-key"
+                    onClick={togglePause}
+                    disabled={!isActive}
+                    aria-label={
+                      view.phase === "paused"
+                        ? t.hud.resumeAria
+                        : t.hud.pauseAria
+                    }
+                    title={t.hud.pauseTitle}
+                  >
+                    <Icon
+                      name={view.phase === "paused" ? "play" : "pause"}
+                      size={15}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className="cabinet-key"
+                    onClick={() => void toggleFullscreen()}
+                    aria-label={
+                      expanded
+                        ? t.hud.exitFullscreenAria
+                        : t.hud.enterFullscreenAria
+                    }
+                    title={
+                      expanded
+                        ? t.hud.exitFullscreenTitle
+                        : t.hud.enterFullscreenTitle
+                    }
+                  >
+                    <Icon name={expanded ? "collapse" : "expand"} size={15} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="screen-bezel">
+                <div
+                  ref={screen}
+                  className={`game-screen phase-${view.phase} ${egg ? "egg-active" : ""}`}
+                  tabIndex={0}
+                  role="region"
+                  aria-label={t.hud.screenAria}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={() => {
+                    swipe.current = null;
+                  }}
+                  onPointerCancel={() => {
+                    swipe.current = null;
+                  }}
+                >
+                  {view.phase === "ready" ? (
+                    <div className="start-scene">
+                      <img
+                        className="forest-art"
+                        src={`${import.meta.env.BASE_URL}images/snakebyte-forest.webp`}
+                        alt={t.start.forestAlt}
+                        draggable={false}
+                      />
+                      <div className="art-shade" />
+                      <div className="starfield" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                      </div>
+                      <div className="start-content">
+                        <div className="game-eyebrow">
+                          <i />
+                          {t.start.eyebrow}
+                        </div>
+                        <h1
+                          className="game-title secret-title"
+                          aria-label="Snakebyte"
+                          title={t.start.secretTitleTooltip}
+                          data-testid="secret-title"
+                          onClick={registerTitleTap}
+                        >
+                          <span>SNAKE</span>
+                          <span>BYTE</span>
+                        </h1>
+                        <p className="game-tagline">{t.start.tagline}</p>
+                        <div className="start-actions">
+                          <button
+                            type="button"
+                            className="arcade-button"
+                            onClick={() => start()}
+                          >
+                            <Icon name="play" size={15} />
+                            {t.start.startGame}
+                          </button>
+                          <span className="keyboard-prompt">
+                            {t.start.orPress}{" "}
+                            <Hotkey>{t.start.spaceKey}</Hotkey>
+                          </span>
+                          <span className="touch-prompt">
+                            {t.start.tapToPlay}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <GameCanvas
+                      game={game}
+                      phase={view.phase}
+                      snakeColor={snakeColor}
+                      rainbowActive={egg?.kind === "rainbow"}
+                    />
+                  )}
+                  <div className="screen-scanlines" aria-hidden="true" />
+                  <EasterEggToast egg={egg} />
+
+                  {view.phase === "paused" && (
+                    <div className="state-overlay pause-overlay">
+                      <div className="state-eyebrow">
+                        <i />
+                        {t.paused.eyebrow}
+                      </div>
+                      <h2>{t.paused.title}</h2>
+                      <p>{t.paused.body}</p>
+                      <button
+                        type="button"
+                        className="arcade-button"
+                        onClick={togglePause}
+                      >
+                        <Icon name="play" size={14} />
+                        {t.paused.resume}
+                      </button>
+                      <div className="pause-actions">
+                        <button
+                          type="button"
+                          className="text-action"
+                          aria-label={t.paused.restartAria}
+                          onClick={() => start()}
+                        >
+                          <Icon name="restart" size={13} />
+                          {t.paused.restart}
+                        </button>
+                        <span />
+                        <button
+                          type="button"
+                          className="text-action"
+                          onClick={() => {
+                            game.ready();
+                            focusScreen();
+                          }}
+                        >
+                          {t.paused.backToTitle}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {finished && (
+                    <div className="state-overlay end-overlay">
+                      <div
+                        className={`state-eyebrow ${newBest ? "record" : ""}`}
+                      >
+                        {newBest ? (
+                          <>
+                            <Icon name="trophy" size={16} />
+                            {t.end.newBest}
+                          </>
+                        ) : (
+                          <>
+                            <Icon name="flag" size={15} />
+                            {t.end.runComplete}
+                          </>
+                        )}
+                      </div>
+                      <h2>
+                        {view.phase === "won" ? t.end.youWin : t.end.gameOver}
+                      </h2>
+                      <div className="result-score">
+                        {formatScore(view.score)}
+                        <span>{t.end.coins}</span>
+                      </div>
+                      <p className="run-summary">
+                        {t.end.applesCount(view.apples)}
+                        <i />
+                        {t.end.modeLabel(t.modes[view.mode].label)}
+                      </p>
+                      {savedRank !== null && (
+                        <button
+                          type="button"
+                          className="saved-rank"
+                          onClick={openScores}
+                          aria-label={t.end.openBoardAria}
+                        >
+                          <Icon name="trophy" size={13} />
+                          {savedRank === 1
+                            ? t.end.topOfBoard
+                            : t.end.rankOnBoard(savedRank)}
+                          <Icon name="right" size={11} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="arcade-button"
+                        onClick={() => start()}
+                      >
+                        <Icon name="restart" size={16} />
+                        {t.end.playAgain}
+                      </button>
+                      <div className="end-shortcuts">
+                        <span className="keyboard-prompt">
+                          {t.start.press} <Hotkey>{t.start.spaceKey}</Hotkey>
+                        </span>
+                        <button
+                          className="text-action"
+                          type="button"
+                          onClick={() => game.ready()}
+                        >
+                          {t.end.backToTitle}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="cabinet-status">
+                <span
+                  className={`status-label status-${view.phase} ${view.grace > 0 ? "status-grace" : ""}`}
+                >
+                  <i />
+                  {status}
+                  <span className="status-cursor">_</span>
+                </span>
+                {view.grace > 0 && (
+                  <span
+                    className="grace-chip"
+                    data-testid="grace-status"
+                    title={t.status.graceTitle}
+                  >
+                    <Icon name="heart" size={11} />
+                    {t.status.graceActive}
+                  </span>
+                )}
+                <div className="cabinet-detail">
+                  <span data-testid="cabinet-id">SB-01</span>
+                  <div className="vents" aria-hidden="true">
+                    {Array.from({ length: 7 }, (_, i) => (
+                      <i key={i} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div
+                className="touch-controls swipe-only"
+                aria-label={t.touch.aria}
+              >
+                <span className="swipe-hint-icon" aria-hidden="true">
+                  <Icon name="touch" size={17} />
+                </span>
+                <span className="swipe-hint-copy">
+                  <strong>{t.touch.swipe}</strong>
+                  <small>{t.touch.directions}</small>
+                </span>
+              </div>
+            </section>
+
+            <SidePanel
+              mode={view.mode}
+              phase={view.phase}
+              apples={view.apples}
+              length={view.length}
+              pace={view.pace}
+              snakeColor={snakeColor}
+              rules={rules}
+              scores={scores}
+              latestId={latestId}
+              onMode={chooseMode}
+              onSnakeColor={applySnakeColor}
+              onOpenScores={openScores}
+              onFinishHexEdit={focusScreen}
+            />
+          </div>
+
+          <section className="controls-strip" aria-label={t.controls.aria}>
+            <div className="controls-heading">
+              <Icon name="keyboard" size={18} />
+              <span>{t.controls.heading}</span>
+            </div>
+            <div className="control-item steer-legend">
+              <span className="arrow-keys" aria-hidden="true">
+                <Hotkey>
+                  <Icon name="left" size={12} />
+                </Hotkey>
+                <Hotkey>
+                  <Icon name="up" size={12} />
+                </Hotkey>
+                <Hotkey>
+                  <Icon name="down" size={12} />
+                </Hotkey>
+                <Hotkey>
+                  <Icon name="right" size={12} />
+                </Hotkey>
+              </span>
+              <small>{t.controls.or}</small>
+              <Hotkey>WASD</Hotkey>
+              <span>{t.controls.move}</span>
             </div>
             <button
               type="button"
-              className="arcade-button dialog-primary"
-              onClick={dismissDialog}
+              className="control-item shortcut-button"
+              onClick={togglePause}
+              disabled={!isActive}
+              aria-label={t.controls.pauseResumeAria}
             >
-              Got it
-              <Icon name="check" size={16} />
-            </button>
-          </>
-        ) : dialog?.type === "rules" ? (
-          <GameRulesDialog
-            rules={rules}
-            onChange={changeRule}
-            onPreset={applyRules}
-            onClose={dismissDialog}
-          />
-        ) : dialog?.type === "scores" ? (
-          <LocalLeaderboardDialog
-            scores={scores}
-            latestId={latestId}
-            onClear={clearLocalScores}
-          />
-        ) : dialog?.type === "mode" ? (
-          <>
-            <h2 id="dialog-title">Switch mode?</h2>
-            <p className="dialog-intro">
-              Start a new run on <strong>{MODES[dialog.mode].label}</strong>.
-              Your current run will end.
-            </p>
-            <button
-              type="button"
-              className="arcade-button dialog-primary"
-              onClick={() => {
-                const mode = dialog.mode;
-                resumeAfterDialog.current = false;
-                setDialog(null);
-                saveSetting("mode", mode);
-                start(mode);
-              }}
-            >
-              <Icon name="play" size={14} />
-              Start {MODES[dialog.mode].label}
+              <Hotkey>{t.start.spaceKey}</Hotkey>
+              <span>
+                {view.phase === "paused"
+                  ? t.controls.resume
+                  : t.controls.pause}
+              </span>
             </button>
             <button
               type="button"
-              className="dialog-secondary text-action"
-              onClick={dismissDialog}
+              className="control-item shortcut-button"
+              onClick={() => start()}
+              aria-label={t.controls.restartAria}
             >
-              Keep this run
+              <Hotkey>R</Hotkey>
+              <span>{t.controls.restart}</span>
             </button>
-          </>
-        ) : null}
-      </dialog>
-    </div>
+            <button
+              type="button"
+              className="control-item shortcut-button"
+              onClick={cycleSnakeColor}
+              aria-label={t.controls.colorAria}
+            >
+              <Hotkey>C</Hotkey>
+              <span>{t.controls.color}</span>
+            </button>
+            <button
+              type="button"
+              className="touch-ready solo-note board-shortcut"
+              onClick={openScores}
+              aria-label={t.controls.boardAria}
+            >
+              <Icon name="trophy" size={14} />
+              {t.controls.localLeaderboard}
+            </button>
+          </section>
+        </main>
+
+        <footer className="site-footer">
+          <div className="page-width footer-inner">
+            <span>
+              <Icon name="coin" size={14} />
+              {t.footer.noCoins}
+            </span>
+            <span className="footer-build">
+              Bit Arcade <i>/</i> v1.3
+              <span
+                className={`footer-firewall ${
+                  firewallStatus.mode === "active"
+                    ? ""
+                    : firewallStatus.mode === "restricted"
+                      ? "firewall-restricted"
+                      : firewallStatus.mode === "dev"
+                        ? "firewall-dev"
+                        : "firewall-off"
+                }`}
+                data-testid="firewall-status"
+                title={`${firewallStatus.reason}: ${firewallStatus.rules.join(", ")}`}
+              >
+                <Icon
+                  name={
+                    firewallStatus.mode === "active" ||
+                    firewallStatus.mode === "restricted"
+                      ? "check"
+                      : firewallStatus.mode === "dev"
+                        ? "sliders"
+                        : "close"
+                  }
+                  size={10}
+                />
+                {firewallStatus.mode === "active"
+                  ? t.footer.firewall
+                  : firewallStatus.mode === "restricted"
+                    ? t.footer.embedded
+                    : firewallStatus.mode === "dev"
+                      ? t.footer.devMode
+                      : t.footer.firewallOff}
+              </span>
+              <span className="footer-pixels" aria-hidden="true">
+                <b />
+                <b />
+                <b />
+              </span>
+            </span>
+          </div>
+        </footer>
+        <div aria-live="polite" role="status" className="sr-only">
+          {view.phase === "ready"
+            ? t.srStatus.ready(t.modes[view.mode].label)
+            : t.srStatus.active(
+                status,
+                view.score,
+                Math.max(0, view.length - rules.minimumLength),
+              )}
+        </div>
+
+        <dialog
+          ref={dialogEl}
+          className={`arcade-dialog ${dialog?.type === "scores" ? "board-dialog" : ""} ${dialog?.type === "rules" ? "rules-dialog" : ""}`}
+          aria-labelledby="dialog-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            dismissDialog();
+          }}
+          onClick={(event) => {
+            if (event.target !== event.currentTarget) return;
+            const r = event.currentTarget.getBoundingClientRect();
+            if (
+              event.clientX < r.left ||
+              event.clientX > r.right ||
+              event.clientY < r.top ||
+              event.clientY > r.bottom
+            )
+              dismissDialog();
+          }}
+        >
+          <button
+            type="button"
+            className="dialog-close cabinet-key"
+            onClick={dismissDialog}
+            aria-label={t.dialogs.closeAria}
+          >
+            <Icon name="close" size={15} />
+          </button>
+          <div className="dialog-kicker">
+            <Icon
+              name={
+                dialog?.type === "scores"
+                  ? "trophy"
+                  : dialog?.type === "rules"
+                    ? "sliders"
+                    : "cartridge"
+              }
+              size={15}
+            />
+            {dialog?.type === "scores"
+              ? t.dialogs.kickerScores
+              : dialog?.type === "rules"
+                ? t.dialogs.kickerRules
+                : t.dialogs.kickerHelp}
+          </div>
+          {dialog?.type === "help" ? (
+            <>
+              <h2 id="dialog-title">{t.dialogs.helpTitle}</h2>
+              <p className="dialog-intro">
+                {t.dialogs.helpIntro(
+                  rules.startingLength,
+                  rules.wallCost,
+                  rules.minimumLength,
+                )}
+              </p>
+              <div className="manual-controls">
+                <div>
+                  <span>{t.dialogs.helpSteer}</span>
+                  <span>
+                    <Hotkey>{t.dialogs.helpArrows}</Hotkey>
+                    <small>{t.controls.or}</small>
+                    <Hotkey>WASD</Hotkey>
+                  </span>
+                </div>
+                <div>
+                  <span>{t.dialogs.helpPauseResume}</span>
+                  <Hotkey>{t.start.spaceKey}</Hotkey>
+                </div>
+                <div>
+                  <span>{t.dialogs.helpRestart}</span>
+                  <Hotkey>R</Hotkey>
+                </div>
+                <div>
+                  <span>{t.dialogs.helpLeaderboard}</span>
+                  <Hotkey>H</Hotkey>
+                </div>
+                <div>
+                  <span>{t.dialogs.helpSnakeColor}</span>
+                  <Hotkey>C</Hotkey>
+                </div>
+                <div>
+                  <span>{t.dialogs.helpGameRules}</span>
+                  <Hotkey>G</Hotkey>
+                </div>
+                <div>
+                  <span>{t.dialogs.helpOnMobile}</span>
+                  <span className="manual-touch">{t.dialogs.helpSwipeAny}</span>
+                </div>
+              </div>
+              <div className="manual-points">
+                <Icon name="apple" size={23} />
+                <div>
+                  <strong>{t.dialogs.helpBiteTitle}</strong>
+                  <p>
+                    {t.dialogs.helpBiteBody(rules)}
+                    <br />
+                    {t.dialogs.helpGoldenBody(rules)}
+                  </p>
+                </div>
+              </div>
+              <div className="manual-privacy-note">
+                <Icon name="disk" size={17} />
+                <p>
+                  <strong>{t.dialogs.helpPrivacyTitle}</strong>{" "}
+                  {t.dialogs.helpPrivacyBody}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="arcade-button dialog-primary"
+                onClick={dismissDialog}
+              >
+                {t.dialogs.helpGotIt}
+                <Icon name="check" size={16} />
+              </button>
+            </>
+          ) : dialog?.type === "rules" ? (
+            <GameRulesDialog
+              rules={rules}
+              onChange={changeRule}
+              onPreset={applyRules}
+              onClose={dismissDialog}
+            />
+          ) : dialog?.type === "scores" ? (
+            <LocalLeaderboardDialog
+              scores={scores}
+              latestId={latestId}
+              onClear={clearLocalScores}
+            />
+          ) : dialog?.type === "mode" && switchIntro ? (
+            <>
+              <h2 id="dialog-title">{t.dialogs.switchTitle}</h2>
+              <p className="dialog-intro">
+                {switchIntro.before}
+                <strong>{switchIntro.mode}</strong>
+                {switchIntro.after}
+              </p>
+              <button
+                type="button"
+                className="arcade-button dialog-primary"
+                onClick={() => {
+                  const mode = dialog.mode;
+                  resumeAfterDialog.current = false;
+                  setDialog(null);
+                  audio.selectMode(mode);
+                  saveSetting("mode", mode);
+                  start(mode);
+                }}
+              >
+                <Icon name="play" size={14} />
+                {t.dialogs.switchStart(t.modes[dialog.mode].label)}
+              </button>
+              <button
+                type="button"
+                className="dialog-secondary text-action"
+                onClick={dismissDialog}
+              >
+                {t.dialogs.switchKeep}
+              </button>
+            </>
+          ) : null}
+        </dialog>
+      </div>
+    </I18nProvider>
   );
 }

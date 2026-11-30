@@ -1,5 +1,5 @@
 import type { Mode, Phase } from "./engine";
-import { ArcadeMusic } from "./music";
+import { ArcadeMusic, MUSIC_PATTERNS, noteFrequency } from "./music";
 
 export class ArcadeAudio {
   enabled = true;
@@ -31,7 +31,59 @@ export class ArcadeAudio {
   }
 
   setMode(mode: Mode) {
-    this.music.setMode(mode);
+    this.music.setMode(mode, false);
+  }
+
+  /**
+   * Switches the active soundtrack to `mode` from bar 1 and plays a mode-specific
+   * musical preview flourish matching that mode's key, scale, and synth voice.
+   */
+  selectMode(mode: Mode) {
+    this.unlock();
+    this.music.setMode(mode, true);
+    const ctx = this.context;
+    if (!ctx || (!this.enabled && !this.musicEnabled) || ctx.state !== "running")
+      return;
+
+    const pattern = MUSIC_PATTERNS[mode];
+    const spacing = mode === "easy" ? 0.068 : mode === "medium" ? 0.056 : 0.048;
+    const noteLength = mode === "easy" ? 0.16 : mode === "medium" ? 0.12 : 0.13;
+
+    pattern.previewNotes.forEach((noteName, index) => {
+      const freq = noteFrequency(noteName);
+      if (!freq) return;
+      this.filteredNote(
+        freq,
+        noteLength,
+        index * spacing,
+        pattern.leadWave,
+        mode === "easy" ? 0.045 : 0.032,
+        pattern.leadCutoffHz,
+      );
+      if (pattern.leadSubWave) {
+        this.filteredNote(
+          freq,
+          noteLength * 0.9,
+          index * spacing,
+          pattern.leadSubWave,
+          0.02,
+          pattern.leadCutoffHz,
+        );
+      }
+    });
+
+    // Anchor the preview motif with the mode's root bass note.
+    const bassRoot = pattern.bass[0];
+    if (bassRoot) {
+      this.filteredNote(
+        noteFrequency(bassRoot),
+        0.24,
+        0,
+        pattern.bassWave,
+        0.045,
+        1100,
+      );
+    }
   }
 
   setPhase(phase: Phase) {
@@ -53,6 +105,37 @@ export class ArcadeAudio {
       }
       if (this.musicEnabled) this.music.start(this.context);
     }
+  }
+
+  private filteredNote(
+    frequency: number,
+    duration: number,
+    delay: number,
+    type: OscillatorType,
+    volume: number,
+    cutoffHz: number,
+  ) {
+    const ctx = this.context;
+    if (!ctx || ctx.state !== "running" || frequency <= 0) return;
+    const oscillator = ctx.createOscillator();
+    const filter = contextFilter(ctx, cutoffHz);
+    const gain = ctx.createGain();
+    const time = ctx.currentTime + delay;
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, time);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.exponentialRampToValueAtTime(volume, time + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+    oscillator.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(time);
+    oscillator.stop(time + duration + 0.02);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
   }
 
   private note(
@@ -140,4 +223,11 @@ export class ArcadeAudio {
     if (this.context) void this.context.close().catch(() => {});
     this.context = null;
   }
+}
+
+function contextFilter(ctx: AudioContext, cutoffHz: number) {
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(cutoffHz, ctx.currentTime);
+  return filter;
 }

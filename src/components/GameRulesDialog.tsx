@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useI18n } from "../game/i18n";
 import {
   DEFAULT_GAME_RULES,
   formatRuleValue,
@@ -9,117 +10,38 @@ import {
   type GameRules,
 } from "../game/rules";
 
-type RuleField = {
-  key: keyof GameRules;
-  label: string;
-  hint: string;
-};
+type RuleGroupId = "speed" | "money" | "length" | "grace";
 
-type RuleGroup = {
-  id: string;
-  title: string;
-  fields: readonly RuleField[];
-};
-
-const GROUPS: readonly RuleGroup[] = [
+const GROUP_KEYS: readonly {
+  id: RuleGroupId;
+  fields: readonly (keyof GameRules)[];
+}[] = [
   {
     id: "speed",
-    title: "Speed",
-    fields: [
-      {
-        key: "speedEasyMs",
-        label: "Easy tick",
-        hint: "Milliseconds per Easy step. Lower is faster.",
-      },
-      {
-        key: "speedMediumMs",
-        label: "Medium tick",
-        hint: "Milliseconds per Medium step.",
-      },
-      {
-        key: "speedHardMs",
-        label: "Hard tick",
-        hint: "Milliseconds per Hard step.",
-      },
-      {
-        key: "speedRampPercent",
-        label: "Speed ramp",
-        hint: "Percent gained every four apples; set 0 for constant speed.",
-      },
-    ],
+    fields: ["speedEasyMs", "speedMediumMs", "speedHardMs", "speedRampPercent"],
   },
   {
     id: "money",
-    title: "Money",
     fields: [
-      {
-        key: "moneyEasy",
-        label: "Easy money",
-        hint: "Coins earned for one ordinary apple on Easy.",
-      },
-      {
-        key: "moneyMedium",
-        label: "Medium money",
-        hint: "Coins earned for one ordinary apple on Medium.",
-      },
-      {
-        key: "moneyHard",
-        label: "Hard money",
-        hint: "Coins earned for one ordinary apple on Hard.",
-      },
-      {
-        key: "goldenEvery",
-        label: "Golden apple rate",
-        hint: "Collect every Nth apple to trigger a golden bonus.",
-      },
-      {
-        key: "goldenMultiplier",
-        label: "Golden bonus",
-        hint: "Money multiplier applied to a golden apple.",
-      },
+      "moneyEasy",
+      "moneyMedium",
+      "moneyHard",
+      "goldenEvery",
+      "goldenMultiplier",
     ],
   },
   {
     id: "length",
-    title: "Length",
     fields: [
-      {
-        key: "startingLength",
-        label: "Starting length",
-        hint: "Segments on a fresh run; long snakes open facing up.",
-      },
-      {
-        key: "maxLength",
-        label: "Maximum length",
-        hint: "The snake stops growing at this cap, but still scores.",
-      },
-      {
-        key: "minimumLength",
-        label: "Minimum length",
-        hint: "A wall or body hit below this safe length ends the run.",
-      },
-      {
-        key: "growthPerApple",
-        label: "Growth per apple",
-        hint: "Extra segments are added smoothly over following ticks.",
-      },
+      "startingLength",
+      "maxLength",
+      "minimumLength",
+      "growthPerApple",
     ],
   },
   {
     id: "grace",
-    title: "Grace & collisions",
-    fields: [
-      {
-        key: "wallCost",
-        label: "Collision cost",
-        hint: "Fragments lost when a wall or body hit is recovered.",
-      },
-      {
-        key: "wallGraceMs",
-        label: "Collision grace",
-        hint: "Exact milliseconds when extra wall and body bumps are free.",
-      },
-    ],
+    fields: ["wallCost", "wallGraceMs"],
   },
 ];
 
@@ -154,6 +76,7 @@ export function GameRulesDialog({
   onPreset: (rules: GameRules) => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [drafts, setDrafts] = useState<
     Partial<Record<keyof GameRules, string>>
   >({});
@@ -161,6 +84,9 @@ export function GameRulesDialog({
   const activePreset = RULES_PRESETS.find(
     (preset) => rulesSignature(preset.rules) === signature,
   );
+  const presetLabel = activePreset
+    ? t.rulesDialog.presets[activePreset.id]
+    : t.rulesDialog.customLabel;
 
   function clearDraft(key: keyof GameRules) {
     setDrafts((prev) => {
@@ -209,18 +135,22 @@ export function GameRulesDialog({
     <div className="rules-dialog-body" data-testid="rules-dialog">
       <div className="rules-topline">
         <div>
-          <h2 id="dialog-title">Game rules</h2>
-          <p>Full control. Changes start a fresh run.</p>
+          <h2 id="dialog-title">{t.rulesDialog.title}</h2>
+          <p>{t.rulesDialog.subtitle}</p>
         </div>
         <span
           className={`rules-active-label ${activePreset ? "preset-active" : "custom-active"}`}
           data-testid="rules-active-label"
         >
-          {activePreset?.name ?? "Custom"}
+          {presetLabel}
         </span>
       </div>
 
-      <div className="rules-presets" role="group" aria-label="Rule presets">
+      <div
+        className="rules-presets"
+        role="group"
+        aria-label={t.rulesDialog.presetsAria}
+      >
         {RULES_PRESETS.map((preset) => (
           <button
             key={preset.id}
@@ -233,34 +163,35 @@ export function GameRulesDialog({
               onPreset(normalizeGameRules(preset.rules));
             }}
           >
-            {preset.name}
+            {t.rulesDialog.presets[preset.id]}
           </button>
         ))}
       </div>
 
-      {GROUPS.map((group) => (
+      {GROUP_KEYS.map((group) => (
         <section
           className="rules-section"
           key={group.id}
           aria-labelledby={`rules-${group.id}-title`}
           data-testid={`rules-group-${group.id}`}
         >
-          <h3 id={`rules-${group.id}-title`}>{group.title}</h3>
+          <h3 id={`rules-${group.id}-title`}>{t.rulesDialog.groups[group.id]}</h3>
           <div className="rules-grid">
-            {group.fields.map((field) => {
-              const limits = RULE_LIMITS[field.key];
-              const value = rules[field.key];
-              const displayedNumber = drafts[field.key] ?? String(value);
-              const id = `rule-${field.key}`;
+            {group.fields.map((fieldKey) => {
+              const copy = t.rulesDialog.fields[fieldKey];
+              const limits = RULE_LIMITS[fieldKey];
+              const value = rules[fieldKey];
+              const displayedNumber = drafts[fieldKey] ?? String(value);
+              const id = `rule-${fieldKey}`;
               return (
-                <div className="rule-row" key={field.key}>
+                <div className="rule-row" key={fieldKey}>
                   <div className="rule-heading">
-                    <label htmlFor={id}>{field.label}</label>
+                    <label htmlFor={id}>{copy.label}</label>
                     <output
                       htmlFor={id}
-                      data-testid={`rules-${field.key}-value`}
+                      data-testid={`rules-${fieldKey}-value`}
                     >
-                      {formatRuleValue(field.key, value)}
+                      {formatRuleValue(fieldKey, value)}
                     </output>
                   </div>
                   <div className="rule-controls">
@@ -272,12 +203,12 @@ export function GameRulesDialog({
                       max={limits.max}
                       step={limits.step}
                       value={value}
-                      aria-label={field.label}
-                      title={field.hint}
-                      data-testid={`rules-${field.key}`}
+                      aria-label={copy.label}
+                      title={copy.hint}
+                      data-testid={`rules-${fieldKey}`}
                       onChange={(event) => {
-                        clearDraft(field.key);
-                        onChange(field.key, Number(event.currentTarget.value));
+                        clearDraft(fieldKey);
+                        onChange(fieldKey, Number(event.currentTarget.value));
                       }}
                     />
                     <input
@@ -287,29 +218,29 @@ export function GameRulesDialog({
                       max={limits.max}
                       step={limits.step}
                       value={displayedNumber}
-                      aria-label={`${field.label} exact value`}
-                      title={`Enter an exact ${field.label.toLowerCase()} value`}
-                      data-testid={`rules-${field.key}-number`}
+                      aria-label={t.rulesDialog.exactAria(copy.label)}
+                      title={t.rulesDialog.exactTitle(copy.label)}
+                      data-testid={`rules-${fieldKey}-number`}
                       onChange={(event) => {
                         const raw = event.currentTarget.value;
-                        setDrafts((prev) => ({ ...prev, [field.key]: raw }));
+                        setDrafts((prev) => ({ ...prev, [fieldKey]: raw }));
                         const trimmed = raw.trim();
                         if (trimmed === "") return;
                         const next = Number(trimmed);
-                        if (canAutoCommit(field.key, next, rules)) {
-                          onChange(field.key, next);
+                        if (canAutoCommit(fieldKey, next, rules)) {
+                          onChange(fieldKey, next);
                         }
                       }}
-                      onBlur={() => commitField(field.key)}
+                      onBlur={() => commitField(fieldKey)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
-                          commitField(field.key);
+                          commitField(fieldKey);
                         }
                       }}
                     />
                   </div>
-                  <p className="rule-hint">{field.hint}</p>
+                  <p className="rule-hint">{copy.hint}</p>
                 </div>
               );
             })}
@@ -317,11 +248,7 @@ export function GameRulesDialog({
         </section>
       ))}
 
-      <p className="rules-note">
-        Scores are tagged with the exact rules used, so custom runs stay valid
-        on the local leaderboard. Pause, color, audio, and security settings are
-        unchanged.
-      </p>
+      <p className="rules-note">{t.rulesDialog.note}</p>
 
       <div className="rules-actions">
         <button
@@ -333,7 +260,7 @@ export function GameRulesDialog({
             onPreset(DEFAULT_GAME_RULES);
           }}
         >
-          Reset to Classic
+          {t.rulesDialog.resetClassic}
         </button>
         <button
           type="button"
@@ -341,7 +268,7 @@ export function GameRulesDialog({
           data-testid="rules-done"
           onClick={handleDone}
         >
-          Done
+          {t.rulesDialog.done}
         </button>
       </div>
     </div>

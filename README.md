@@ -61,7 +61,21 @@ Open the rulebook with **G** or the **Rules** button. Grouped sliders and exact 
 
 ## Audio
 
-Snakebyte generates its soundtrack locally with Web Audio: a three-channel chiptune loop with melody, bass, arpeggio, and percussion. Easy, Medium, and Hard have distinct melodies and tempos; the title screen plays a softer arrangement, and music fades out on pause, game over, and victory. **Sound** and **Music** have separate on/off controls. No audio files or network requests are used.
+Snakebyte generates its soundtrack locally with Web Audio: a multi-voice chiptune synthesizer with dual-oscillator filtered leads, walking/funk/galloping basslines, counter-harmony, arpeggios, and mode-specific percussion grooves:
+
+- **Easy — *Meadow Walk*** (warm C-major / F-Lydian pastoral groove, triangle + sine shimmer)
+- **Medium — *Neon Groove*** (syncopated D-Dorian 16-bit synth-funk with resonant lowpass sawtooth pluck)
+- **Hard — *Boss Overdrive*** (dramatic E-harmonic-minor cyber boss theme with detuned lead and double-kick percussion)
+
+Selecting a difficulty mode plays that mode's signature musical preview flourish and restarts its multi-voice theme from bar 1; the title screen plays a warm cabinet mix, and music fades out on pause, game over, and victory. **Sound** and **Music** have separate on/off controls. No audio files or network requests are used.
+
+## Neon Snake Lighting
+
+The snake emits real-time screen-blended neon light onto the playfield: surrounding dark checkerboard tiles catch and reflect the snake's color, a multi-stage neon bloom traces the spine with a traveling energy wave, a forward headlight beam illuminates the path ahead of the snout, and glowing neon motes & star flares radiate outward as the snake moves. Switching presets, entering a custom `#RRGGBB` color, or unlocking **Rainbow Run** updates the emitted neon lighting immediately.
+
+## Languages
+
+Switch between **English**, **繁體中文**, **日本語**, **한국어**, **Español**, **Français**, **Deutsch**, and **Português** at any time from the globe selector in the header. Every HUD label, mode soundtrack badge, manual, rulebook control, leaderboard filter, and Easter egg toast translates immediately and persists locally in the browser.
 
 ## Easter eggs
 

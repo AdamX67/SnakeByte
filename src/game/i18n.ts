@@ -1,0 +1,3606 @@
+import { createContext, createElement, useContext, type ReactNode } from "react";
+import type { EggKind } from "./easterEggs";
+import type { Mode } from "./engine";
+import type { GameRules } from "./rules";
+
+export type ColorNameKey =
+  | "lime"
+  | "mint"
+  | "cyan"
+  | "blue"
+  | "violet"
+  | "magenta"
+  | "coral"
+  | "gold"
+  | "custom";
+
+export const LANGUAGE_CODES = [
+  "en",
+  "zh-TW",
+  "ja",
+  "ko",
+  "es",
+  "fr",
+  "de",
+  "pt",
+] as const;
+
+export type LanguageCode = (typeof LANGUAGE_CODES)[number];
+
+export const DEFAULT_LANGUAGE: LanguageCode = "en";
+
+export type LanguageMeta = {
+  code: LanguageCode;
+  shortLabel: string;
+  nativeName: string;
+  englishName: string;
+  cjk?: boolean;
+};
+
+export const LANGUAGES: readonly LanguageMeta[] = [
+  { code: "en", shortLabel: "EN", nativeName: "English", englishName: "English" },
+  {
+    code: "zh-TW",
+    shortLabel: "繁中",
+    nativeName: "繁體中文",
+    englishName: "Traditional Chinese",
+    cjk: true,
+  },
+  {
+    code: "ja",
+    shortLabel: "日本語",
+    nativeName: "日本語",
+    englishName: "Japanese",
+    cjk: true,
+  },
+  {
+    code: "ko",
+    shortLabel: "한국어",
+    nativeName: "한국어",
+    englishName: "Korean",
+    cjk: true,
+  },
+  { code: "es", shortLabel: "ES", nativeName: "Español", englishName: "Spanish" },
+  { code: "fr", shortLabel: "FR", nativeName: "Français", englishName: "French" },
+  { code: "de", shortLabel: "DE", nativeName: "Deutsch", englishName: "German" },
+  {
+    code: "pt",
+    shortLabel: "PT",
+    nativeName: "Português",
+    englishName: "Portuguese",
+  },
+];
+
+export function normalizeLanguage(value: unknown): LanguageCode {
+  if (typeof value !== "string") return DEFAULT_LANGUAGE;
+  const trimmed = value.trim();
+  const exact = LANGUAGES.find((item) => item.code === trimmed);
+  if (exact) return exact.code;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("zh")) return "zh-TW";
+  const prefix = LANGUAGES.find(
+    (item) => item.code.toLowerCase() === lower || lower.startsWith(`${item.code.toLowerCase()}-`),
+  );
+  return prefix ? prefix.code : DEFAULT_LANGUAGE;
+}
+
+export function getLanguageMeta(code: LanguageCode): LanguageMeta {
+  return LANGUAGES.find((item) => item.code === code) ?? LANGUAGES[0];
+}
+
+export type RuleCopy = {
+  label: string;
+  hint: string;
+};
+
+export type Translations = {
+  skipToGame: string;
+  arcadeControls: string;
+  howToPlay: string;
+  language: {
+    label: string;
+    menuLabel: string;
+    buttonAria: (current: string) => string;
+  };
+  theme: {
+    switchLight: string;
+    switchDark: string;
+    titleDark: string;
+    titleLight: string;
+    darkMode: string;
+    lightMode: string;
+    on: string;
+    off: string;
+  };
+  sound: {
+    mute: string;
+    enable: string;
+    on: string;
+    off: string;
+  };
+  music: {
+    mute: string;
+    enable: string;
+    on: string;
+    off: string;
+  };
+  rulesButton: {
+    label: string;
+    aria: string;
+    title: string;
+  };
+  collection: {
+    title: string;
+    cartridgeNo: string;
+    verifiedTitle: string;
+    soloTitle: string;
+    sealedBuild: string;
+    resetMode: string;
+    soloArcade: string;
+    cabinetReset: string;
+    disabledSession: string;
+    savedNormally: string;
+  };
+  hud: {
+    cabinetAria: string;
+    screenAria: string;
+    money: string;
+    best: string;
+    resumeAria: string;
+    pauseAria: string;
+    pauseTitle: string;
+    enterFullscreenAria: string;
+    exitFullscreenAria: string;
+    enterFullscreenTitle: string;
+    exitFullscreenTitle: string;
+  };
+  start: {
+    forestAlt: string;
+    eyebrow: string;
+    secretTitleTooltip: string;
+    tagline: string;
+    startGame: string;
+    orPress: string;
+    press: string;
+    spaceKey: string;
+    tapToPlay: string;
+  };
+  paused: {
+    eyebrow: string;
+    title: string;
+    body: string;
+    resume: string;
+    restartAria: string;
+    restart: string;
+    backToTitle: string;
+  };
+  end: {
+    newBest: string;
+    runComplete: string;
+    youWin: string;
+    gameOver: string;
+    coins: string;
+    applesCount: (count: number) => string;
+    modeLabel: (modeName: string) => string;
+    openBoardAria: string;
+    topOfBoard: string;
+    rankOnBoard: (rank: number) => string;
+    playAgain: string;
+    backToTitle: string;
+  };
+  status: {
+    recoveryGrace: string;
+    ready: string;
+    playing: string;
+    paused: string;
+    over: string;
+    won: string;
+    graceActive: string;
+    graceTitle: string;
+  };
+  touch: {
+    aria: string;
+    swipe: string;
+    directions: string;
+  };
+  controls: {
+    aria: string;
+    heading: string;
+    or: string;
+    move: string;
+    pauseResumeAria: string;
+    pause: string;
+    resume: string;
+    restartAria: string;
+    restart: string;
+    colorAria: string;
+    color: string;
+    boardAria: string;
+    localLeaderboard: string;
+  };
+  footer: {
+    noCoins: string;
+    firewall: string;
+    embedded: string;
+    devMode: string;
+    firewallOff: string;
+  };
+  srStatus: {
+    ready: (modeName: string) => string;
+    active: (status: string, score: number, fragments: number) => string;
+  };
+  modes: Record<
+    Mode,
+    {
+      label: string;
+      description: string;
+      track: string;
+    }
+  >;
+  colors: Record<ColorNameKey, string>;
+  side: {
+    panelAria: string;
+    difficultyTitle: string;
+    difficultyOptionAria: (modeName: string) => string;
+    trackTitle: (trackName: string) => string;
+    snakeColorTitle: string;
+    presetsAria: string;
+    swatchAria: (colorName: string) => string;
+    customColorAria: string;
+    customColorTitle: string;
+    customLabel: string;
+    hexInputAria: string;
+    hexButtonAria: (hex: string) => string;
+    hexButtonTitle: string;
+    resetAria: string;
+    resetTitle: string;
+    resetLabel: string;
+    colorNote: string;
+    leaderboardTitle: string;
+    localBadge: string;
+    savedRunsCaption: (count: number) => string;
+    emptyRunsCaption: string;
+    topFiveCaption: string;
+    colMode: string;
+    colScore: string;
+    customRulesAria: string;
+    customRulesPrefix: string;
+    privateNote: string;
+    viewAllAria: string;
+    viewAll: string;
+    goldenBiteTitle: string;
+    nextOne: string;
+    inCount: (count: number) => string;
+    progressAria: string;
+    statApples: string;
+    statLength: string;
+    statPace: string;
+    statMoney: string;
+    statMoneyTitle: string;
+    statFragments: string;
+    statFragmentsTitle: string;
+    guideSummary: (
+      money: number,
+      rules: GameRules,
+      graceSeconds: string,
+    ) => string;
+  };
+  dialogs: {
+    closeAria: string;
+    kickerScores: string;
+    kickerRules: string;
+    kickerHelp: string;
+    helpTitle: string;
+    helpIntro: (
+      startingLength: number,
+      wallCost: number,
+      minimumLength: number,
+    ) => string;
+    helpSteer: string;
+    helpArrows: string;
+    helpPauseResume: string;
+    helpRestart: string;
+    helpLeaderboard: string;
+    helpSnakeColor: string;
+    helpGameRules: string;
+    helpOnMobile: string;
+    helpSwipeAny: string;
+    helpBiteTitle: string;
+    helpBiteBody: (rules: GameRules) => string;
+    helpGoldenBody: (rules: GameRules) => string;
+    helpPrivacyTitle: string;
+    helpPrivacyBody: string;
+    helpGotIt: string;
+    switchTitle: string;
+    switchIntro: (modeName: string) => { before: string; mode: string; after: string };
+    switchStart: (modeName: string) => string;
+    switchKeep: string;
+  };
+  leaderboard: {
+    title: string;
+    subtitle: string;
+    localBadge: string;
+    summaryAria: string;
+    personalBest: string;
+    classicBest: string;
+    savedRuns: string;
+    modesPlayed: string;
+    filterDifficultyAria: string;
+    filterRuleSetAria: string;
+    all: string;
+    allRules: string;
+    classic: string;
+    custom: string;
+    clear: string;
+    confirmAria: string;
+    confirmPrompt: (count: number) => string;
+    confirmYes: string;
+    confirmNo: string;
+    tableAria: string;
+    tableCaption: string;
+    colRank: string;
+    colMode: string;
+    colApples: string;
+    colWhen: string;
+    colScore: string;
+    justNow: string;
+    minutesAgo: (m: number) => string;
+    hoursAgo: (h: number) => string;
+    daysAgo: (d: number) => string;
+    emptyFirst: string;
+    emptyFiltered: (ruleLabel: string, modeLabel: string) => string;
+    emptyFirstHint: string;
+    emptyFilteredHint: string;
+    footnote: string;
+  };
+  rulesDialog: {
+    title: string;
+    subtitle: string;
+    customLabel: string;
+    presetsAria: string;
+    presets: {
+      classic: string;
+      goldRush: string;
+      highStakes: string;
+    };
+    groups: {
+      speed: string;
+      money: string;
+      length: string;
+      grace: string;
+    };
+    fields: Record<keyof GameRules, RuleCopy>;
+    exactAria: (label: string) => string;
+    exactTitle: (label: string) => string;
+    note: string;
+    resetClassic: string;
+    done: string;
+  };
+  eggs: {
+    secretFound: string;
+    items: Record<EggKind, { title: string; message: string }>;
+  };
+};
+
+const en: Translations = {
+  skipToGame: "Skip to game",
+  arcadeControls: "Arcade controls",
+  howToPlay: "How to play",
+  language: {
+    label: "Language",
+    menuLabel: "Select language",
+    buttonAria: (current) => `Language: ${current}`,
+  },
+  theme: {
+    switchLight: "Switch to light mode",
+    switchDark: "Switch to dark mode",
+    titleDark: "Dark mode active. Switch to light mode.",
+    titleLight: "Light mode active. Switch to dark mode.",
+    darkMode: "Dark mode",
+    lightMode: "Light mode",
+    on: "On",
+    off: "Off",
+  },
+  sound: {
+    mute: "Mute sound",
+    enable: "Enable sound",
+    on: "Sound on",
+    off: "Sound off",
+  },
+  music: {
+    mute: "Mute music",
+    enable: "Enable music",
+    on: "Music on",
+    off: "Music off",
+  },
+  rulesButton: {
+    label: "Rules",
+    aria: "Game rules",
+    title: "Game rules (G)",
+  },
+  collection: {
+    title: "Arcade collection",
+    cartridgeNo: "No. 001",
+    verifiedTitle: "Build integrity verified",
+    soloTitle: "Single-player arcade",
+    sealedBuild: "Sealed build",
+    resetMode: "Reset mode",
+    soloArcade: "Solo arcade",
+    cabinetReset: "Cabinet reset",
+    disabledSession: "Local scores are disabled for this session.",
+    savedNormally: "New runs in this session will be saved normally.",
+  },
+  hud: {
+    cabinetAria: "Snakebyte arcade cabinet",
+    screenAria: "Snakebyte game screen",
+    money: "Money",
+    best: "Best",
+    resumeAria: "Resume game",
+    pauseAria: "Pause game",
+    pauseTitle: "Pause or resume (Space)",
+    enterFullscreenAria: "Enter fullscreen",
+    exitFullscreenAria: "Exit fullscreen",
+    enterFullscreenTitle: "Fullscreen",
+    exitFullscreenTitle: "Exit fullscreen",
+  },
+  start: {
+    forestAlt:
+      "A bright green pixel snake meets a red apple in a moonlit mountain forest.",
+    eyebrow: "Arcade original",
+    secretTitleTooltip: "The cabinet keeps a few secrets.",
+    tagline: "Eat. Grow. Beat your best.",
+    startGame: "Start game",
+    orPress: "or press",
+    press: "press",
+    spaceKey: "Space",
+    tapToPlay: "Tap to play",
+  },
+  paused: {
+    eyebrow: "Run on hold",
+    title: "Paused",
+    body: "Your next bite can wait.",
+    resume: "Resume",
+    restartAria: "Restart paused run",
+    restart: "Restart run",
+    backToTitle: "Back to title",
+  },
+  end: {
+    newBest: "New personal best",
+    runComplete: "Run complete",
+    youWin: "You win!",
+    gameOver: "Game over",
+    coins: "Coins",
+    applesCount: (count) => `${count} ${count === 1 ? "apple" : "apples"}`,
+    modeLabel: (modeName) => `${modeName} mode`,
+    openBoardAria: "Open local leaderboard",
+    topOfBoard: "Top of the board",
+    rankOnBoard: (rank) => `On the board at #${rank}`,
+    playAgain: "Play again",
+    backToTitle: "Back to title",
+  },
+  status: {
+    recoveryGrace: "Recovery grace",
+    ready: "Awaiting input",
+    playing: "Run in progress",
+    paused: "Game paused",
+    over: "Run complete",
+    won: "Board cleared",
+    graceActive: "Grace active",
+    graceTitle: "Wall and body bumps are free until grace expires",
+  },
+  touch: {
+    aria: "Touch steering instructions",
+    swipe: "Swipe to steer",
+    directions: "Up · Down · Left · Right",
+  },
+  controls: {
+    aria: "Keyboard shortcuts",
+    heading: "Controls",
+    or: "or",
+    move: "Move",
+    pauseResumeAria: "Pause or resume run",
+    pause: "Pause",
+    resume: "Resume",
+    restartAria: "Restart run",
+    restart: "Restart",
+    colorAria: "Cycle snake color",
+    color: "Color",
+    boardAria: "Open local leaderboard",
+    localLeaderboard: "Local leaderboard",
+  },
+  footer: {
+    noCoins: "No coins required",
+    firewall: "Firewall",
+    embedded: "Embedded",
+    devMode: "Dev mode",
+    firewallOff: "Firewall off",
+  },
+  srStatus: {
+    ready: (modeName) => `Ready. ${modeName} difficulty. Press Space to start.`,
+    active: (status, score, fragments) =>
+      `${status}. Score ${score}. ${fragments} fragments left.`,
+  },
+  modes: {
+    easy: {
+      label: "Easy",
+      description: "Steady and forgiving",
+      track: "Meadow Walk",
+    },
+    medium: {
+      label: "Medium",
+      description: "Quick, lively corners",
+      track: "Neon Groove",
+    },
+    hard: {
+      label: "Hard",
+      description: "Blistering pace",
+      track: "Boss Overdrive",
+    },
+  },
+  colors: {
+    lime: "Lime",
+    mint: "Mint",
+    cyan: "Cyan",
+    blue: "Blue",
+    violet: "Violet",
+    magenta: "Magenta",
+    coral: "Coral",
+    gold: "Gold",
+    custom: "Custom",
+  },
+  side: {
+    panelAria: "Game settings and local leaderboard",
+    difficultyTitle: "Difficulty",
+    difficultyOptionAria: (modeName) => `${modeName} difficulty`,
+    trackTitle: (trackName) => `Soundtrack: ${trackName}`,
+    snakeColorTitle: "Snake color",
+    presetsAria: "Snake color presets",
+    swatchAria: (colorName) => `${colorName} snake color`,
+    customColorAria: "Custom snake color",
+    customColorTitle: "Choose a custom snake color",
+    customLabel: "Custom",
+    hexInputAria: "Custom snake hex code",
+    hexButtonAria: (hex) => `Hex color ${hex}. Activate to type a hex code.`,
+    hexButtonTitle: "Click to type a #RRGGBB hex code",
+    resetAria: "Reset snake color to Lime",
+    resetTitle: "Reset to Lime",
+    resetLabel: "Reset",
+    colorNote: "Press C to cycle · click hex to type #RRGGBB",
+    leaderboardTitle: "Leaderboard",
+    localBadge: "Local",
+    savedRunsCaption: (count) =>
+      `${count} ${count === 1 ? "run" : "runs"} saved on this device`,
+    emptyRunsCaption: "Your best runs on this device",
+    topFiveCaption: "Your top five local scores on this device",
+    colMode: "Mode",
+    colScore: "Score",
+    customRulesAria: "Custom rules",
+    customRulesPrefix: "Custom rules",
+    privateNote: "Private to this browser",
+    viewAllAria: "View all local scores",
+    viewAll: "View all",
+    goldenBiteTitle: "Golden bite",
+    nextOne: "Next one",
+    inCount: (count) => `In ${count}`,
+    progressAria: "Progress to the next golden apple",
+    statApples: "Apples",
+    statLength: "Length",
+    statPace: "Pace",
+    statMoney: "Money",
+    statMoneyTitle: "Money earned for a regular apple on this difficulty",
+    statFragments: "Fragments",
+    statFragmentsTitle: "Extra collision-recovery fragments",
+    guideSummary: (money, rules, graceSeconds) =>
+      `${money} coins/apple · golden every ${rules.goldenEvery} · ${rules.goldenMultiplier}× · ${rules.startingLength}–${rules.maxLength} length · +${rules.growthPerApple}/apple · ${rules.wallCost} collision cost · ${graceSeconds}s grace`,
+  },
+  dialogs: {
+    closeAria: "Close dialog",
+    kickerScores: "Snakebyte / Local scoreboard",
+    kickerRules: "Snakebyte / Rulebook",
+    kickerHelp: "Snakebyte / Field manual",
+    helpTitle: "How to play",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `You start with ${startingLength} chunky segments and a clear run to the first apple. Eat to grow. A wall or body hit costs ${wallCost === 1 ? "a fragment" : `${wallCost} fragments`} and grants brief grace; at the minimum safe length (${minimumLength}), another collision ends the run. The pace climbs as you eat.`,
+    helpSteer: "Steer",
+    helpArrows: "Arrows",
+    helpPauseResume: "Pause / resume",
+    helpRestart: "Instant restart",
+    helpLeaderboard: "Leaderboard",
+    helpSnakeColor: "Snake color",
+    helpGameRules: "Game rules",
+    helpOnMobile: "On mobile",
+    helpSwipeAny: "Swipe in any direction",
+    helpBiteTitle: "Every bite counts.",
+    helpBiteBody: (rules) =>
+      `Easy: ${rules.moneyEasy} pts. Medium: ${rules.moneyMedium}. Hard: ${rules.moneyHard}.`,
+    helpGoldenBody: (rules) =>
+      `Every ${rules.goldenEvery === 5 ? "fifth" : `${rules.goldenEvery}th`} apple is golden and worth ${rules.goldenMultiplier}x points.`,
+    helpPrivacyTitle: "Private by design.",
+    helpPrivacyBody:
+      "No account, no network requests. Your local leaderboard and chosen color stay in this browser.",
+    helpGotIt: "Got it",
+    switchTitle: "Switch mode?",
+    switchIntro: (modeName) => ({
+      before: "Start a new run on ",
+      mode: modeName,
+      after: ". Your current run will end.",
+    }),
+    switchStart: (modeName) => `Start ${modeName}`,
+    switchKeep: "Keep this run",
+  },
+  leaderboard: {
+    title: "Leaderboard",
+    subtitle: "Your best runs, saved only in this browser.",
+    localBadge: "Local",
+    summaryAria: "Leaderboard summary",
+    personalBest: "Personal best",
+    classicBest: "Classic best",
+    savedRuns: "Saved runs",
+    modesPlayed: "Modes played",
+    filterDifficultyAria: "Filter local leaderboard by difficulty",
+    filterRuleSetAria: "Filter local leaderboard by rule set",
+    all: "All",
+    allRules: "All rules",
+    classic: "Classic",
+    custom: "Custom",
+    clear: "Clear",
+    confirmAria: "Confirm clear scores",
+    confirmPrompt: (count) =>
+      `Clear all ${count} saved runs? This only affects this browser and cannot be undone.`,
+    confirmYes: "Clear scores",
+    confirmNo: "Cancel",
+    tableAria: "Local high scores",
+    tableCaption: "Your top runs on this device, ranked by score",
+    colRank: "Rank",
+    colMode: "Mode",
+    colApples: "Apples",
+    colWhen: "When",
+    colScore: "Score",
+    justNow: "Just now",
+    minutesAgo: (m) => `${m}m ago`,
+    hoursAgo: (h) => `${h}h ago`,
+    daysAgo: (d) => `${d}d ago`,
+    emptyFirst: "Your first run sets the pace.",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `No ${ruleLabel ? `${ruleLabel} ` : ""}${modeLabel ? `${modeLabel} ` : ""}runs yet.`,
+    emptyFirstHint: "Every completed run is saved here automatically.",
+    emptyFilteredHint: "Try another filter or finish a new run.",
+    footnote:
+      "Stored in this browser only. No account, no rankings from other players, and no network connection. Hover a Custom badge to inspect its rule set.",
+  },
+  rulesDialog: {
+    title: "Game rules",
+    subtitle: "Full control. Changes start a fresh run.",
+    customLabel: "Custom",
+    presetsAria: "Rule presets",
+    presets: {
+      classic: "Classic",
+      goldRush: "Gold rush",
+      highStakes: "High stakes",
+    },
+    groups: {
+      speed: "Speed",
+      money: "Money",
+      length: "Length",
+      grace: "Grace & collisions",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "Easy tick",
+        hint: "Milliseconds per Easy step. Lower is faster.",
+      },
+      speedMediumMs: {
+        label: "Medium tick",
+        hint: "Milliseconds per Medium step.",
+      },
+      speedHardMs: {
+        label: "Hard tick",
+        hint: "Milliseconds per Hard step.",
+      },
+      speedRampPercent: {
+        label: "Speed ramp",
+        hint: "Percent gained every four apples; set 0 for constant speed.",
+      },
+      moneyEasy: {
+        label: "Easy money",
+        hint: "Coins earned for one ordinary apple on Easy.",
+      },
+      moneyMedium: {
+        label: "Medium money",
+        hint: "Coins earned for one ordinary apple on Medium.",
+      },
+      moneyHard: {
+        label: "Hard money",
+        hint: "Coins earned for one ordinary apple on Hard.",
+      },
+      goldenEvery: {
+        label: "Golden apple rate",
+        hint: "Collect every Nth apple to trigger a golden bonus.",
+      },
+      goldenMultiplier: {
+        label: "Golden bonus",
+        hint: "Money multiplier applied to a golden apple.",
+      },
+      startingLength: {
+        label: "Starting length",
+        hint: "Segments on a fresh run; long snakes open facing up.",
+      },
+      maxLength: {
+        label: "Maximum length",
+        hint: "The snake stops growing at this cap, but still scores.",
+      },
+      minimumLength: {
+        label: "Minimum length",
+        hint: "A wall or body hit below this safe length ends the run.",
+      },
+      growthPerApple: {
+        label: "Growth per apple",
+        hint: "Extra segments are added smoothly over following ticks.",
+      },
+      wallCost: {
+        label: "Collision cost",
+        hint: "Fragments lost when a wall or body hit is recovered.",
+      },
+      wallGraceMs: {
+        label: "Collision grace",
+        hint: "Exact milliseconds when extra wall and body bumps are free.",
+      },
+    },
+    exactAria: (label) => `${label} exact value`,
+    exactTitle: (label) => `Enter an exact ${label.toLowerCase()} value`,
+    note: "Scores are tagged with the exact rules used, so custom runs stay valid on the local leaderboard. Pause, color, audio, and security settings are unchanged.",
+    resetClassic: "Reset to Classic",
+    done: "Done",
+  },
+  eggs: {
+    secretFound: "Secret found",
+    items: {
+      rainbow: {
+        title: "Rainbow run",
+        message:
+          "Chromatic coils engaged. The snake is cycling the whole arcade palette.",
+      },
+      pixelParty: {
+        title: "Pixel party",
+        message: "You found the cabinet's hidden confetti switch.",
+      },
+      chromaMaster: {
+        title: "Chroma master",
+        message: "Every preset in perfect order. The cabinet salutes you.",
+      },
+      goldRush: {
+        title: "Gold rush",
+        message: "Three golden apples in one run. Legendary.",
+      },
+      byteCabinet: {
+        title: "Byte unlocked",
+        message: "A secret from the old arcade cabinets.",
+      },
+    },
+  },
+};
+
+const zhTW: Translations = {
+  skipToGame: "跳至遊戲畫面",
+  arcadeControls: "機台控制列",
+  howToPlay: "遊戲說明",
+  language: {
+    label: "語言",
+    menuLabel: "選擇語言",
+    buttonAria: (current) => `語言：${current}`,
+  },
+  theme: {
+    switchLight: "切換至淺色模式",
+    switchDark: "切換至深色模式",
+    titleDark: "目前為深色模式，點擊切換淺色模式。",
+    titleLight: "目前為淺色模式，點擊切換深色模式。",
+    darkMode: "深色模式",
+    lightMode: "淺色模式",
+    on: "開啟",
+    off: "關閉",
+  },
+  sound: {
+    mute: "關閉音效",
+    enable: "開啟音效",
+    on: "音效 開",
+    off: "音效 關",
+  },
+  music: {
+    mute: "關閉配樂",
+    enable: "開啟配樂",
+    on: "配樂 開",
+    off: "配樂 關",
+  },
+  rulesButton: {
+    label: "規則",
+    aria: "遊戲規則",
+    title: "遊戲規則 (G)",
+  },
+  collection: {
+    title: "街機珍藏系列",
+    cartridgeNo: "編號 001",
+    verifiedTitle: "封裝完整性已驗證",
+    soloTitle: "單人街機模式",
+    sealedBuild: "安全封裝版",
+    resetMode: "重置模式",
+    soloArcade: "單人街機",
+    cabinetReset: "機台已重置",
+    disabledSession: "本次遊玩已停用本機紀錄儲存。",
+    savedNormally: "本次遊玩的新紀錄將正常儲存。",
+  },
+  hud: {
+    cabinetAria: "Snakebyte 街機機台",
+    screenAria: "Snakebyte 遊戲畫面",
+    money: "金幣",
+    best: "最高分",
+    resumeAria: "繼續遊戲",
+    pauseAria: "暫停遊戲",
+    pauseTitle: "暫停或繼續 (Space)",
+    enterFullscreenAria: "進入全螢幕",
+    exitFullscreenAria: "退出全螢幕",
+    enterFullscreenTitle: "全螢幕",
+    exitFullscreenTitle: "退出全螢幕",
+  },
+  start: {
+    forestAlt: "月光山林中，翠綠像素小蛇正朝著紅蘋果前進。",
+    eyebrow: "街機原創作品",
+    secretTitleTooltip: "這座機台藏著幾個小秘密。",
+    tagline: "吞食・成長・超越極限。",
+    startGame: "開始遊戲",
+    orPress: "或按",
+    press: "按",
+    spaceKey: "Space",
+    tapToPlay: "點擊畫面開始",
+  },
+  paused: {
+    eyebrow: "回合暫停中",
+    title: "已暫停",
+    body: "下一口蘋果隨時等你回來。",
+    resume: "繼續遊戲",
+    restartAria: "重新開始目前回合",
+    restart: "重新開始",
+    backToTitle: "返回標題",
+  },
+  end: {
+    newBest: "刷新個人最佳紀錄",
+    runComplete: "回合結束",
+    youWin: "完美通關！",
+    gameOver: "遊戲結束",
+    coins: "金幣",
+    applesCount: (count) => `${count} 顆蘋果`,
+    modeLabel: (modeName) => `${modeName}模式`,
+    openBoardAria: "開啟本機排行榜",
+    topOfBoard: "榮登榜首",
+    rankOnBoard: (rank) => `本機排行第 #${rank} 名`,
+    playAgain: "再玩一局",
+    backToTitle: "返回標題",
+  },
+  status: {
+    recoveryGrace: "無敵緩衝中",
+    ready: "等待開始",
+    playing: "遊戲進行中",
+    paused: "遊戲已暫停",
+    over: "回合結束",
+    won: "全場制霸",
+    graceActive: "護盾生效中",
+    graceTitle: "緩衝期間再次撞牆或撞身不會扣減長度",
+  },
+  touch: {
+    aria: "觸控轉向說明",
+    swipe: "滑動螢幕控制方向",
+    directions: "上 · 下 · 左 · 右",
+  },
+  controls: {
+    aria: "鍵盤快捷鍵",
+    heading: "操作控制",
+    or: "或",
+    move: "移動",
+    pauseResumeAria: "暫停或繼續",
+    pause: "暫停",
+    resume: "繼續",
+    restartAria: "重新開始",
+    restart: "重開",
+    colorAria: "切換蛇身顏色",
+    color: "配色",
+    boardAria: "開啟本機排行榜",
+    localLeaderboard: "本機排行榜",
+  },
+  footer: {
+    noCoins: "免投幣暢玩",
+    firewall: "防火牆",
+    embedded: "內嵌模式",
+    devMode: "開發模式",
+    firewallOff: "防火牆關閉",
+  },
+  srStatus: {
+    ready: (modeName) => `準備就緒，${modeName}難度，按空白鍵開始。`,
+    active: (status, score, fragments) =>
+      `${status}。分數 ${score}。剩餘緩衝節數 ${fragments}。`,
+  },
+  modes: {
+    easy: {
+      label: "簡單",
+      description: "節奏平穩、容錯寬鬆",
+      track: "月光草地",
+    },
+    medium: {
+      label: "中等",
+      description: "靈巧過彎、合成器律動",
+      track: "霓虹律動",
+    },
+    hard: {
+      label: "困難",
+      description: "疾速狂飆、極限反應",
+      track: "魔王超載",
+    },
+  },
+  colors: {
+    lime: "萊姆綠",
+    mint: "薄荷綠",
+    cyan: "電光青",
+    blue: "寶藍",
+    violet: "紫羅蘭",
+    magenta: "洋紅",
+    coral: "珊瑚紅",
+    gold: "耀金",
+    custom: "自訂",
+  },
+  side: {
+    panelAria: "遊戲設定與本機排行榜",
+    difficultyTitle: "難度與配樂",
+    difficultyOptionAria: (modeName) => `${modeName}難度`,
+    trackTitle: (trackName) => `專屬配樂：${trackName}`,
+    snakeColorTitle: "蛇身配色",
+    presetsAria: "預設蛇身配色",
+    swatchAria: (colorName) => `${colorName}配色`,
+    customColorAria: "自訂蛇身顏色",
+    customColorTitle: "挑選自訂蛇身顏色",
+    customLabel: "自訂",
+    hexInputAria: "自訂十六進位色碼",
+    hexButtonAria: (hex) => `目前色碼 ${hex}，點擊可直接輸入色碼。`,
+    hexButtonTitle: "點擊輸入 #RRGGBB 色碼",
+    resetAria: "重置為萊姆綠",
+    resetTitle: "重置為萊姆綠",
+    resetLabel: "重置",
+    colorNote: "按 C 切換預設 · 點擊色碼可輸入 #RRGGBB",
+    leaderboardTitle: "排行榜",
+    localBadge: "本機",
+    savedRunsCaption: (count) => `此裝置已儲存 ${count} 筆紀錄`,
+    emptyRunsCaption: "此裝置上的最佳紀錄",
+    topFiveCaption: "此裝置前五名最高分",
+    colMode: "難度",
+    colScore: "分數",
+    customRulesAria: "自訂規則",
+    customRulesPrefix: "自訂規則",
+    privateNote: "僅儲存於此瀏覽器",
+    viewAllAria: "檢視全部本機紀錄",
+    viewAll: "查看全部",
+    goldenBiteTitle: "黃金蘋果",
+    nextOne: "下一顆！",
+    inCount: (count) => `還差 ${count} 顆`,
+    progressAria: "距離下一顆黃金蘋果的進度",
+    statApples: "蘋果",
+    statLength: "長度",
+    statPace: "速度",
+    statMoney: "賞金",
+    statMoneyTitle: "此難度每顆普通蘋果獲得的金幣",
+    statFragments: "緩衝節",
+    statFragmentsTitle: "可承受碰撞的額外身體節數",
+    guideSummary: (money, rules, graceSeconds) =>
+      `${money} 金幣/顆 · 每 ${rules.goldenEvery} 顆黃金蘋果 · ${rules.goldenMultiplier}× · 長度 ${rules.startingLength}–${rules.maxLength} · +${rules.growthPerApple}/顆 · 碰撞扣 ${rules.wallCost} · 護盾 ${graceSeconds} 秒`,
+  },
+  dialogs: {
+    closeAria: "關閉視窗",
+    kickerScores: "Snakebyte / 本機計分板",
+    kickerRules: "Snakebyte / 規則設定",
+    kickerHelp: "Snakebyte / 操作手冊",
+    helpTitle: "遊戲說明",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `開局擁有 ${startingLength} 節蛇身，前方即有第一顆蘋果。吃蘋果變長；撞牆或撞到身體會消耗 ${wallCost} 節蛇身並獲得短暫無敵護盾。當長度降至安全下限（${minimumLength} 節）時再次碰撞即結束回合。速度會隨進食逐漸加快。`,
+    helpSteer: "控制方向",
+    helpArrows: "方向鍵",
+    helpPauseResume: "暫停 / 繼續",
+    helpRestart: "立即重開",
+    helpLeaderboard: "排行榜",
+    helpSnakeColor: "切換配色",
+    helpGameRules: "遊戲規則",
+    helpOnMobile: "行動裝置",
+    helpSwipeAny: "向任意方向滑動",
+    helpBiteTitle: "每一口都算數。",
+    helpBiteBody: (rules) =>
+      `簡單：${rules.moneyEasy} 分 · 中等：${rules.moneyMedium} 分 · 困難：${rules.moneyHard} 分。`,
+    helpGoldenBody: (rules) =>
+      `每第 ${rules.goldenEvery} 顆為黃金蘋果，價值 ${rules.goldenMultiplier} 倍分數。`,
+    helpPrivacyTitle: "隱私優先設計。",
+    helpPrivacyBody:
+      "免帳號、零網路連線。排行榜與配色設定僅保存在你的瀏覽器中。",
+    helpGotIt: "了解了",
+    switchTitle: "切換難度？",
+    switchIntro: (modeName) => ({
+      before: "即將以",
+      mode: modeName,
+      after: "難度開始新局，目前的進度將會結束。",
+    }),
+    switchStart: (modeName) => `開始${modeName}模式`,
+    switchKeep: "繼續目前回合",
+  },
+  leaderboard: {
+    title: "本機排行榜",
+    subtitle: "最佳戰績僅私密保存在此瀏覽器。",
+    localBadge: "本機",
+    summaryAria: "排行榜摘要",
+    personalBest: "個人最高",
+    classicBest: "經典最高",
+    savedRuns: "已存回合",
+    modesPlayed: "已玩難度",
+    filterDifficultyAria: "依難度篩選排行榜",
+    filterRuleSetAria: "依規則類型篩選排行榜",
+    all: "全部",
+    allRules: "全部規則",
+    classic: "經典",
+    custom: "自訂",
+    clear: "清除",
+    confirmAria: "確認清除分數",
+    confirmPrompt: (count) =>
+      `確定清除全部 ${count} 筆紀錄？此操作僅影響目前瀏覽器且無法復原。`,
+    confirmYes: "確定清除",
+    confirmNo: "取消",
+    tableAria: "本機高分榜",
+    tableCaption: "此裝置依分數排序的最佳紀錄",
+    colRank: "名次",
+    colMode: "難度",
+    colApples: "蘋果",
+    colWhen: "時間",
+    colScore: "分數",
+    justNow: "剛剛",
+    minutesAgo: (m) => `${m} 分鐘前`,
+    hoursAgo: (h) => `${h} 小時前`,
+    daysAgo: (d) => `${d} 天前`,
+    emptyFirst: "完成第一局來立下標竿吧！",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `尚無${ruleLabel}${modeLabel}紀錄。`,
+    emptyFirstHint: "每局完成的成績都會自動儲存在此。",
+    emptyFilteredHint: "請切換其他篩選條件或完成新回合。",
+    footnote:
+      "僅儲存於此瀏覽器，無帳號、無外部連線。將游標停留在「自訂」標籤可檢視該局規則。",
+  },
+  rulesDialog: {
+    title: "遊戲規則",
+    subtitle: "自由微調所有參數，修改後將開啟新局。",
+    customLabel: "自訂",
+    presetsAria: "規則預設組",
+    presets: {
+      classic: "經典街機",
+      goldRush: "黃金狂潮",
+      highStakes: "極限高賠",
+    },
+    groups: {
+      speed: "速度節奏",
+      money: "賞金倍率",
+      length: "蛇身長度",
+      grace: "碰撞與護盾",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "簡單步進時間",
+        hint: "簡單模式每格毫秒數，數值越小越快。",
+      },
+      speedMediumMs: {
+        label: "中等步進時間",
+        hint: "中等模式每格毫秒數。",
+      },
+      speedHardMs: {
+        label: "困難步進時間",
+        hint: "困難模式每格毫秒數。",
+      },
+      speedRampPercent: {
+        label: "加速幅度",
+        hint: "每吃 4 顆蘋果提升的速度百分比；設為 0 則維持定速。",
+      },
+      moneyEasy: {
+        label: "簡單蘋果賞金",
+        hint: "簡單模式每顆普通蘋果獲得的金幣。",
+      },
+      moneyMedium: {
+        label: "中等蘋果賞金",
+        hint: "中等模式每顆普通蘋果獲得的金幣。",
+      },
+      moneyHard: {
+        label: "困難蘋果賞金",
+        hint: "困難模式每顆普通蘋果獲得的金幣。",
+      },
+      goldenEvery: {
+        label: "黃金蘋果頻率",
+        hint: "每收集第 N 顆蘋果即變為黃金蘋果。",
+      },
+      goldenMultiplier: {
+        label: "黃金蘋果倍率",
+        hint: "黃金蘋果的賞金乘數。",
+      },
+      startingLength: {
+        label: "初始長度",
+        hint: "新局開始時的蛇身節數。",
+      },
+      maxLength: {
+        label: "最大長度上限",
+        hint: "達上限後不再變長，但仍持續計分。",
+      },
+      minimumLength: {
+        label: "最低安全長度",
+        hint: "低於此長度時再次碰撞即結束遊戲。",
+      },
+      growthPerApple: {
+        label: "每顆成長節數",
+        hint: "吃下蘋果後逐步增加的蛇身節數。",
+      },
+      wallCost: {
+        label: "碰撞損耗節數",
+        hint: "撞牆或撞身恢復時扣減的節數。",
+      },
+      wallGraceMs: {
+        label: "碰撞護盾時間",
+        hint: "碰撞後免疫額外傷害的毫秒數。",
+      },
+    },
+    exactAria: (label) => `${label}精確數值`,
+    exactTitle: (label) => `輸入${label}的精確數值`,
+    note: "每筆分數都會記錄當下規則，因此自訂規則成績也能安全保存於排行榜。",
+    resetClassic: "重置為經典規則",
+    done: "完成",
+  },
+  eggs: {
+    secretFound: "發現彩蛋",
+    items: {
+      rainbow: {
+        title: "彩虹狂奔",
+        message: "炫彩線圈啟動！小蛇正在循環切換全套街機調色盤。",
+      },
+      pixelParty: {
+        title: "像素派對",
+        message: "你找到了機台隱藏的彩紙開關！",
+      },
+      chromaMaster: {
+        title: "色彩大師",
+        message: "依序點亮所有預設配色，街機向你致敬。",
+      },
+      goldRush: {
+        title: "黃金傳說",
+        message: "單局連吃三顆黃金蘋果，傳奇身手！",
+      },
+      byteCabinet: {
+        title: "解鎖密語",
+        message: "來自經典老街機時代的隱藏暗號。",
+      },
+    },
+  },
+};
+
+const ja: Translations = {
+  skipToGame: "ゲーム画面へスキップ",
+  arcadeControls: "アーケード操作",
+  howToPlay: "遊び方",
+  language: {
+    label: "言語",
+    menuLabel: "言語を選択",
+    buttonAria: (current) => `言語: ${current}`,
+  },
+  theme: {
+    switchLight: "ライトモードに切り替え",
+    switchDark: "ダークモードに切り替え",
+    titleDark: "ダークモード中。ライトモードに切り替えます。",
+    titleLight: "ライトモード中。ダークモードに切り替えます。",
+    darkMode: "ダーク",
+    lightMode: "ライト",
+    on: "ON",
+    off: "OFF",
+  },
+  sound: {
+    mute: "効果音をミュート",
+    enable: "効果音を有効化",
+    on: "効果音 ON",
+    off: "効果音 OFF",
+  },
+  music: {
+    mute: "BGMをミュート",
+    enable: "BGMを有効化",
+    on: "BGM ON",
+    off: "BGM OFF",
+  },
+  rulesButton: {
+    label: "ルール",
+    aria: "ゲームルール",
+    title: "ゲームルール (G)",
+  },
+  collection: {
+    title: "アーケードコレクション",
+    cartridgeNo: "No. 001",
+    verifiedTitle: "ビルド整合性を確認済み",
+    soloTitle: "シングルプレイ筐体",
+    sealedBuild: "検証済みビルド",
+    resetMode: "リセットモード",
+    soloArcade: "ソロ筐体",
+    cabinetReset: "筐体リセット",
+    disabledSession: "このセッションではスコア保存が無効です。",
+    savedNormally: "このセッションの新しい記録は通常通り保存されます。",
+  },
+  hud: {
+    cabinetAria: "Snakebyte アーケード筐体",
+    screenAria: "Snakebyte ゲーム画面",
+    money: "コイン",
+    best: "ベスト",
+    resumeAria: "ゲーム再開",
+    pauseAria: "一時停止",
+    pauseTitle: "一時停止 / 再開 (Space)",
+    enterFullscreenAria: "全画面表示",
+    exitFullscreenAria: "全画面を終了",
+    enterFullscreenTitle: "全画面",
+    exitFullscreenTitle: "全画面を終了",
+  },
+  start: {
+    forestAlt: "月夜の森で緑のピクセルスネークが赤いリンゴに向かうイラスト。",
+    eyebrow: "アーケードオリジナル",
+    secretTitleTooltip: "この筐体には秘密が隠されています。",
+    tagline: "食べて、伸びて、自己ベストを超えろ。",
+    startGame: "ゲーム開始",
+    orPress: "または",
+    press: "押す:",
+    spaceKey: "Space",
+    tapToPlay: "タップして開始",
+  },
+  paused: {
+    eyebrow: "一時停止中",
+    title: "ポーズ",
+    body: "次の一口はいつでも再開できます。",
+    resume: "再開する",
+    restartAria: "最初からやり直す",
+    restart: "リスタート",
+    backToTitle: "タイトルへ戻る",
+  },
+  end: {
+    newBest: "自己ベスト更新！",
+    runComplete: "ラン終了",
+    youWin: "クリア！",
+    gameOver: "ゲームオーバー",
+    coins: "コイン",
+    applesCount: (count) => `リンゴ ${count}個`,
+    modeLabel: (modeName) => `${modeName}モード`,
+    openBoardAria: "ローカルランキングを開く",
+    topOfBoard: "ランキング1位！",
+    rankOnBoard: (rank) => `ランキング #${rank} にランクイン`,
+    playAgain: "もう一度プレイ",
+    backToTitle: "タイトルへ戻る",
+  },
+  status: {
+    recoveryGrace: "無敵グレース中",
+    ready: "入力待ち",
+    playing: "プレイ中",
+    paused: "一時停止中",
+    over: "ラン終了",
+    won: "ステージ制覇",
+    graceActive: "シールド有効",
+    graceTitle: "グレース終了まで壁・胴体への接触ダメージなし",
+  },
+  touch: {
+    aria: "タッチ操作ガイド",
+    swipe: "スワイプで方向転換",
+    directions: "上 · 下 · 左 · 右",
+  },
+  controls: {
+    aria: "キーボードショートカット",
+    heading: "操作キー",
+    or: "/",
+    move: "移動",
+    pauseResumeAria: "一時停止または再開",
+    pause: "一時停止",
+    resume: "再開",
+    restartAria: "リスタート",
+    restart: "やり直し",
+    colorAria: "スネークの色を変更",
+    color: "カラー",
+    boardAria: "ローカルランキングを開く",
+    localLeaderboard: "ローカル順位表",
+  },
+  footer: {
+    noCoins: "フリープレイ",
+    firewall: "ファイアウォール",
+    embedded: "埋め込み表示",
+    devMode: "開発モード",
+    firewallOff: "保護オフ",
+  },
+  srStatus: {
+    ready: (modeName) => `準備完了。難易度${modeName}。Spaceキーで開始。`,
+    active: (status, score, fragments) =>
+      `${status}。スコア ${score}。残りフラグメント ${fragments}。`,
+  },
+  modes: {
+    easy: {
+      label: "イージー",
+      description: "ゆったり安心のテンポ",
+      track: "月光の草原",
+    },
+    medium: {
+      label: "ミディアム",
+      description: "軽快なシンセファンク",
+      track: "ネオングルーヴ",
+    },
+    hard: {
+      label: "ハード",
+      description: "緊迫の超高速バトル",
+      track: "ボスオーバードライブ",
+    },
+  },
+  colors: {
+    lime: "ライム",
+    mint: "ミント",
+    cyan: "シアン",
+    blue: "ブルー",
+    violet: "バイオレット",
+    magenta: "マゼンタ",
+    coral: "コーラル",
+    gold: "ゴールド",
+    custom: "カスタム",
+  },
+  side: {
+    panelAria: "ゲーム設定とローカルランキング",
+    difficultyTitle: "難易度・BGM",
+    difficultyOptionAria: (modeName) => `${modeName} 難易度`,
+    trackTitle: (trackName) => `BGM: ${trackName}`,
+    snakeColorTitle: "スネークの色",
+    presetsAria: "スネークカラープリセット",
+    swatchAria: (colorName) => `${colorName}カラー`,
+    customColorAria: "カスタムカラー",
+    customColorTitle: "好きな色を選択",
+    customLabel: "カスタム",
+    hexInputAria: "16進カラーコード入力",
+    hexButtonAria: (hex) => `カラーコード ${hex}。クリックして直接入力。`,
+    hexButtonTitle: "クリックして #RRGGBB を入力",
+    resetAria: "ライム色にリセット",
+    resetTitle: "ライムに戻す",
+    resetLabel: "リセット",
+    colorNote: "Cキーで切替 · コードをクリックで #RRGGBB 入力",
+    leaderboardTitle: "ランキング",
+    localBadge: "ローカル",
+    savedRunsCaption: (count) => `この端末に ${count} 件の記録を保存中`,
+    emptyRunsCaption: "この端末のベストスコア",
+    topFiveCaption: "この端末のトップ5スコア",
+    colMode: "モード",
+    colScore: "スコア",
+    customRulesAria: "カスタムルール",
+    customRulesPrefix: "カスタムルール",
+    privateNote: "このブラウザのみに保存",
+    viewAllAria: "すべてのスコアを表示",
+    viewAll: "すべて見る",
+    goldenBiteTitle: "金のリンゴ",
+    nextOne: "次で出現",
+    inCount: (count) => `あと ${count}`,
+    progressAria: "次の金のリンゴまでの進捗",
+    statApples: "リンゴ",
+    statLength: "長さ",
+    statPace: "速度",
+    statMoney: "獲得値",
+    statMoneyTitle: "通常リンゴ1個の獲得コイン",
+    statFragments: "猶予節",
+    statFragmentsTitle: "衝突時に消費できる予備セグメント",
+    guideSummary: (money, rules, graceSeconds) =>
+      `${money} コイン/個 · ${rules.goldenEvery}個ごとに金 · ${rules.goldenMultiplier}× · 長さ ${rules.startingLength}–${rules.maxLength} · +${rules.growthPerApple}/個 · 衝突コスト ${rules.wallCost} · 無敵 ${graceSeconds}秒`,
+  },
+  dialogs: {
+    closeAria: "ダイアログを閉じる",
+    kickerScores: "Snakebyte / ローカルスコアボード",
+    kickerRules: "Snakebyte / ルールブック",
+    kickerHelp: "Snakebyte / フィールドマニュアル",
+    helpTitle: "遊び方",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `最初は ${startingLength} セグメントからスタート。リンゴを食べて成長します。壁や胴体にぶつかるとセグメントを ${wallCost} 失いますが短時間の無敵グレースが発生。最小安全長（${minimumLength}）未満での衝突でゲームオーバーになります。`,
+    helpSteer: "方向転換",
+    helpArrows: "矢印キー",
+    helpPauseResume: "一時停止 / 再開",
+    helpRestart: "即リスタート",
+    helpLeaderboard: "ランキング",
+    helpSnakeColor: "カラー切替",
+    helpGameRules: "ルール設定",
+    helpOnMobile: "モバイル操作",
+    helpSwipeAny: "上下左右にスワイプ",
+    helpBiteTitle: "一口ごとにスコア獲得。",
+    helpBiteBody: (rules) =>
+      `イージー: ${rules.moneyEasy}点 · ミディアム: ${rules.moneyMedium}点 · ハード: ${rules.moneyHard}点。`,
+    helpGoldenBody: (rules) =>
+      `${rules.goldenEvery}個ごとの金のリンゴは ${rules.goldenMultiplier}倍のボーナス！`,
+    helpPrivacyTitle: "プライバシー重視。",
+    helpPrivacyBody:
+      "アカウント不要・通信なし。ランキングと設定はこのブラウザ内だけに保存されます。",
+    helpGotIt: "OK",
+    switchTitle: "モードを変更しますか？",
+    switchIntro: (modeName) => ({
+      before: "",
+      mode: modeName,
+      after: " で新しいランを開始します。現在のランは終了します。",
+    }),
+    switchStart: (modeName) => `${modeName}で開始`,
+    switchKeep: "今のランを続ける",
+  },
+  leaderboard: {
+    title: "ランキング",
+    subtitle: "このブラウザだけに保存される自己ベスト記録。",
+    localBadge: "ローカル",
+    summaryAria: "ランキング概要",
+    personalBest: "自己ベスト",
+    classicBest: "クラシック最高",
+    savedRuns: "保存数",
+    modesPlayed: "プレイ済み",
+    filterDifficultyAria: "難易度で絞り込み",
+    filterRuleSetAria: "ルール種別で絞り込み",
+    all: "すべて",
+    allRules: "全ルール",
+    classic: "クラシック",
+    custom: "カスタム",
+    clear: "消去",
+    confirmAria: "スコア消去の確認",
+    confirmPrompt: (count) =>
+      `保存された ${count} 件の記録をすべて消去しますか？元には戻せません。`,
+    confirmYes: "消去する",
+    confirmNo: "キャンセル",
+    tableAria: "ローカルハイスコア",
+    tableCaption: "スコア順のローカルベスト記録",
+    colRank: "順位",
+    colMode: "モード",
+    colApples: "リンゴ",
+    colWhen: "日時",
+    colScore: "スコア",
+    justNow: "たった今",
+    minutesAgo: (m) => `${m}分前`,
+    hoursAgo: (h) => `${h}時間前`,
+    daysAgo: (d) => `${d}日前`,
+    emptyFirst: "最初のランで記録を作ろう。",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `${ruleLabel}${modeLabel}の記録はまだありません。`,
+    emptyFirstHint: "完了したランは自動的にここへ保存されます。",
+    emptyFilteredHint: "別のフィルターを試すか新しくプレイしてください。",
+    footnote:
+      "このブラウザ内のみに保存され、外部通信は一切行いません。「カスタム」にカーソルを合わせるとルール詳細を確認できます。",
+  },
+  rulesDialog: {
+    title: "ゲームルール",
+    subtitle: "すべての挙動を自在に調整。変更すると新しいランが始まります。",
+    customLabel: "カスタム",
+    presetsAria: "ルールプリセット",
+    presets: {
+      classic: "クラシック",
+      goldRush: "ゴールドラッシュ",
+      highStakes: "ハイステークス",
+    },
+    groups: {
+      speed: "スピード",
+      money: "コイン報酬",
+      length: "スネーク長",
+      grace: "衝突とグレース",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "イージー間隔",
+        hint: "1ステップのミリ秒数。小さいほど高速。",
+      },
+      speedMediumMs: {
+        label: "ミディアム間隔",
+        hint: "ミディアムの1ステップ時間(ms)。",
+      },
+      speedHardMs: {
+        label: "ハード間隔",
+        hint: "ハードの1ステップ時間(ms)。",
+      },
+      speedRampPercent: {
+        label: "加速率",
+        hint: "リンゴ4個ごとの加速率(%)。0で一定速度。",
+      },
+      moneyEasy: {
+        label: "イージー獲得値",
+        hint: "イージーの通常リンゴ1個のコイン数。",
+      },
+      moneyMedium: {
+        label: "ミディアム獲得値",
+        hint: "ミディアムの通常リンゴ1個のコイン数。",
+      },
+      moneyHard: {
+        label: "ハード獲得値",
+        hint: "ハードの通常リンゴ1個のコイン数。",
+      },
+      goldenEvery: {
+        label: "金のリンゴ周期",
+        hint: "N個ごとに金のリンゴが出現します。",
+      },
+      goldenMultiplier: {
+        label: "金のリンゴ倍率",
+        hint: "金のリンゴで得られる倍率。",
+      },
+      startingLength: {
+        label: "初期の長さ",
+        hint: "開始時のセグメント数。",
+      },
+      maxLength: {
+        label: "最大の長さ",
+        hint: "この上限で成長が止まりますがスコアは加算されます。",
+      },
+      minimumLength: {
+        label: "最小安全長",
+        hint: "この長さを下回って衝突すると終了します。",
+      },
+      growthPerApple: {
+        label: "成長量",
+        hint: "リンゴ1個あたり増えるセグメント数。",
+      },
+      wallCost: {
+        label: "衝突コスト",
+        hint: "衝突回復時に失うセグメント数。",
+      },
+      wallGraceMs: {
+        label: "無敵グレース時間",
+        hint: "衝突後に追加ダメージを防ぐミリ秒数。",
+      },
+    },
+    exactAria: (label) => `${label}の数値入力`,
+    exactTitle: (label) => `${label}の正確な値を入力`,
+    note: "スコアには使用ルールが記録されるため、カスタムルールの記録もランキングに保存されます。",
+    resetClassic: "クラシックに戻す",
+    done: "完了",
+  },
+  eggs: {
+    secretFound: "シークレット発見",
+    items: {
+      rainbow: {
+        title: "レインボーラン",
+        message: "クロマチックコイル起動！全パレットが虹色に輝きます。",
+      },
+      pixelParty: {
+        title: "ピクセルパーティー",
+        message: "筐体の隠し紙吹雪スイッチを発見しました！",
+      },
+      chromaMaster: {
+        title: "クロママスター",
+        message: "全プリセットを順番通りに選択。見事です！",
+      },
+      goldRush: {
+        title: "ゴールドラッシュ",
+        message: "1回のランで金のリンゴを3個獲得。伝説の腕前！",
+      },
+      byteCabinet: {
+        title: "BYTE 解放",
+        message: "レトロ筐体から受け継がれた秘密の合言葉。",
+      },
+    },
+  },
+};
+
+const ko: Translations = {
+  skipToGame: "게임 화면으로 건너뛰기",
+  arcadeControls: "아케이드 제어",
+  howToPlay: "게임 방법",
+  language: {
+    label: "언어",
+    menuLabel: "언어 선택",
+    buttonAria: (current) => `언어: ${current}`,
+  },
+  theme: {
+    switchLight: "라이트 모드로 전환",
+    switchDark: "다크 모드로 전환",
+    titleDark: "다크 모드 사용 중. 라이트 모드로 전환합니다.",
+    titleLight: "라이트 모드 사용 중. 다크 모드로 전환합니다.",
+    darkMode: "다크 모드",
+    lightMode: "라이트 모드",
+    on: "켜짐",
+    off: "꺼짐",
+  },
+  sound: {
+    mute: "효과음 끄기",
+    enable: "효과음 켜기",
+    on: "효과음 켜짐",
+    off: "효과음 꺼짐",
+  },
+  music: {
+    mute: "배경음악 끄기",
+    enable: "배경음악 켜기",
+    on: "음악 켜짐",
+    off: "음악 꺼짐",
+  },
+  rulesButton: {
+    label: "규칙",
+    aria: "게임 규칙",
+    title: "게임 규칙 (G)",
+  },
+  collection: {
+    title: "아케이드 컬렉션",
+    cartridgeNo: "No. 001",
+    verifiedTitle: "빌드 무결성 검증됨",
+    soloTitle: "싱글 플레이 아케이드",
+    sealedBuild: "검증된 빌드",
+    resetMode: "초기화 모드",
+    soloArcade: "솔로 아케이드",
+    cabinetReset: "캐비닛 초기화됨",
+    disabledSession: "이번 세션에서는 로컬 점수 저장이 비활성화됩니다.",
+    savedNormally: "이번 세션의 새 기록은 정상적으로 저장됩니다.",
+  },
+  hud: {
+    cabinetAria: "Snakebyte 아케이드 캐비닛",
+    screenAria: "Snakebyte 게임 화면",
+    money: "코인",
+    best: "최고점",
+    resumeAria: "게임 재개",
+    pauseAria: "일시정지",
+    pauseTitle: "일시정지 또는 재개 (Space)",
+    enterFullscreenAria: "전체 화면 진입",
+    exitFullscreenAria: "전체 화면 종료",
+    enterFullscreenTitle: "전체 화면",
+    exitFullscreenTitle: "전체 화면 종료",
+  },
+  start: {
+    forestAlt: "달빛 어린 숲속에서 초록 픽셀 뱀이 빨간 사과를 향해 나아갑니다.",
+    eyebrow: "아케이드 오리지널",
+    secretTitleTooltip: "이 캐비닛에는 몇 가지 비밀이 숨겨져 있습니다.",
+    tagline: "먹고, 자라고, 최고 기록을 깨세요.",
+    startGame: "게임 시작",
+    orPress: "또는",
+    press: "누르기:",
+    spaceKey: "Space",
+    tapToPlay: "탭하여 시작",
+  },
+  paused: {
+    eyebrow: "일시 대기 중",
+    title: "일시정지",
+    body: "다음 사과는 잠시 기다려 줍니다.",
+    resume: "계속하기",
+    restartAria: "현재 판 다시 시작",
+    restart: "다시 시작",
+    backToTitle: "타이틀로",
+  },
+  end: {
+    newBest: "개인 최고 기록 달성!",
+    runComplete: "플레이 완료",
+    youWin: "승리했습니다!",
+    gameOver: "게임 오버",
+    coins: "코인",
+    applesCount: (count) => `사과 ${count}개`,
+    modeLabel: (modeName) => `${modeName} 모드`,
+    openBoardAria: "로컬 순위표 열기",
+    topOfBoard: "순위표 1위 달성!",
+    rankOnBoard: (rank) => `순위표 #${rank}위 기록`,
+    playAgain: "다시 플레이",
+    backToTitle: "타이틀로",
+  },
+  status: {
+    recoveryGrace: "보호 시간 활성",
+    ready: "입력 대기 중",
+    playing: "진행 중",
+    paused: "일시정지됨",
+    over: "플레이 종료",
+    won: "보드 클리어",
+    graceActive: "보호막 활성",
+    graceTitle: "보호 시간 동안 벽과 몸통 충돌이 무료입니다",
+  },
+  touch: {
+    aria: "터치 조향 안내",
+    swipe: "스와이프하여 방향 전환",
+    directions: "위 · 아래 · 왼쪽 · 오른쪽",
+  },
+  controls: {
+    aria: "키보드 단축키",
+    heading: "조작법",
+    or: "또는",
+    move: "이동",
+    pauseResumeAria: "일시정지 또는 재개",
+    pause: "일시정지",
+    resume: "재개",
+    restartAria: "다시 시작",
+    restart: "재시작",
+    colorAria: "뱀 색상 변경",
+    color: "색상",
+    boardAria: "로컬 순위표 열기",
+    localLeaderboard: "로컬 순위표",
+  },
+  footer: {
+    noCoins: "무료 플레이",
+    firewall: "방화벽",
+    embedded: "임베디드",
+    devMode: "개발 모드",
+    firewallOff: "방화벽 꺼짐",
+  },
+  srStatus: {
+    ready: (modeName) => `준비 완료. ${modeName} 난이도. Space 키를 눌러 시작하세요.`,
+    active: (status, score, fragments) =>
+      `${status}. 점수 ${score}. 남은 여유 마디 ${fragments}개.`,
+  },
+  modes: {
+    easy: {
+      label: "쉬움",
+      description: "편안하고 여유로운 템포",
+      track: "달빛 초원",
+    },
+    medium: {
+      label: "보통",
+      description: "경쾌한 신스 펑크 리듬",
+      track: "네온 그루브",
+    },
+    hard: {
+      label: "어려움",
+      description: "숨 막히는 초고속 질주",
+      track: "보스 오버드라이브",
+    },
+  },
+  colors: {
+    lime: "라임",
+    mint: "민트",
+    cyan: "시안",
+    blue: "블루",
+    violet: "바이올렛",
+    magenta: "마젠타",
+    coral: "코랄",
+    gold: "골드",
+    custom: "사용자 지정",
+  },
+  side: {
+    panelAria: "게임 설정 및 로컬 순위표",
+    difficultyTitle: "난이도 및 음악",
+    difficultyOptionAria: (modeName) => `${modeName} 난이도`,
+    trackTitle: (trackName) => `사운드트랙: ${trackName}`,
+    snakeColorTitle: "뱀 색상",
+    presetsAria: "뱀 색상 프리셋",
+    swatchAria: (colorName) => `${colorName} 색상`,
+    customColorAria: "사용자 지정 뱀 색상",
+    customColorTitle: "원하는 뱀 색상 선택",
+    customLabel: "직접 선택",
+    hexInputAria: "사용자 지정 헥스 색상 코드",
+    hexButtonAria: (hex) => `색상 코드 ${hex}. 클릭하여 직접 입력.`,
+    hexButtonTitle: "클릭하여 #RRGGBB 코드 입력",
+    resetAria: "라임 색상으로 초기화",
+    resetTitle: "라임으로 초기화",
+    resetLabel: "초기화",
+    colorNote: "C 키로 순환 · 코드를 클릭해 #RRGGBB 입력",
+    leaderboardTitle: "순위표",
+    localBadge: "로컬",
+    savedRunsCaption: (count) => `이 기기에 ${count}개의 기록 저장됨`,
+    emptyRunsCaption: "이 기기의 최고 기록",
+    topFiveCaption: "이 기기의 상위 5개 점수",
+    colMode: "모드",
+    colScore: "점수",
+    customRulesAria: "사용자 규칙",
+    customRulesPrefix: "사용자 규칙",
+    privateNote: "이 브라우저에만 저장됨",
+    viewAllAria: "모든 로컬 점수 보기",
+    viewAll: "전체 보기",
+    goldenBiteTitle: "황금 사과",
+    nextOne: "다음 사과!",
+    inCount: (count) => `${count}개 남음`,
+    progressAria: "다음 황금 사과까지의 진행도",
+    statApples: "사과",
+    statLength: "길이",
+    statPace: "속도",
+    statMoney: "보상",
+    statMoneyTitle: "현재 난이도에서 일반 사과당 얻는 코인",
+    statFragments: "여유 마디",
+    statFragmentsTitle: "충돌 시 소모 가능한 여유 마디 수",
+    guideSummary: (money, rules, graceSeconds) =>
+      `사과당 ${money} 코인 · ${rules.goldenEvery}번째마다 황금 · ${rules.goldenMultiplier}× · 길이 ${rules.startingLength}–${rules.maxLength} · +${rules.growthPerApple}/사과 · 충돌 소모 ${rules.wallCost} · 보호 ${graceSeconds}초`,
+  },
+  dialogs: {
+    closeAria: "창 닫기",
+    kickerScores: "Snakebyte / 로컬 점수판",
+    kickerRules: "Snakebyte / 규칙 설정",
+    kickerHelp: "Snakebyte / 필드 매뉴얼",
+    helpTitle: "게임 방법",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `${startingLength}마디로 시작해 사과를 먹으며 성장합니다. 벽이나 몸통에 부딪히면 ${wallCost}마디를 잃고 잠시 보호 시간을 얻습니다. 최소 안전 길이(${minimumLength}) 아래에서 충돌하면 게임이 종료됩니다.`,
+    helpSteer: "방향 조작",
+    helpArrows: "방향키",
+    helpPauseResume: "일시정지 / 재개",
+    helpRestart: "즉시 재시작",
+    helpLeaderboard: "순위표",
+    helpSnakeColor: "뱀 색상",
+    helpGameRules: "게임 규칙",
+    helpOnMobile: "모바일",
+    helpSwipeAny: "원하는 방향으로 스와이프",
+    helpBiteTitle: "한 입마다 점수가 쌓입니다.",
+    helpBiteBody: (rules) =>
+      `쉬움: ${rules.moneyEasy}점 · 보통: ${rules.moneyMedium}점 · 어려움: ${rules.moneyHard}점.`,
+    helpGoldenBody: (rules) =>
+      `매 ${rules.goldenEvery}번째 사과는 황금 사과로 ${rules.goldenMultiplier}배 점수를 줍니다.`,
+    helpPrivacyTitle: "철저한 개인정보 보호.",
+    helpPrivacyBody:
+      "계정도 네트워크 요청도 없습니다. 순위표와 색상 설정은 이 브라우저에만 남습니다.",
+    helpGotIt: "확인",
+    switchTitle: "모드를 변경할까요?",
+    switchIntro: (modeName) => ({
+      before: "",
+      mode: modeName,
+      after: " 모드로 새 게임을 시작합니다. 현재 진행 중인 판은 종료됩니다.",
+    }),
+    switchStart: (modeName) => `${modeName} 시작`,
+    switchKeep: "현재 판 계속하기",
+  },
+  leaderboard: {
+    title: "순위표",
+    subtitle: "오직 이 브라우저에만 저장되는 최고 기록입니다.",
+    localBadge: "로컬",
+    summaryAria: "순위표 요약",
+    personalBest: "최고 기록",
+    classicBest: "클래식 최고",
+    savedRuns: "저장된 판",
+    modesPlayed: "플레이한 모드",
+    filterDifficultyAria: "난이도별 필터",
+    filterRuleSetAria: "규칙 유형별 필터",
+    all: "전체",
+    allRules: "모든 규칙",
+    classic: "클래식",
+    custom: "커스텀",
+    clear: "지우기",
+    confirmAria: "기록 삭제 확인",
+    confirmPrompt: (count) =>
+      `저장된 ${count}개의 기록을 모두 지울까요? 되돌릴 수 없습니다.`,
+    confirmYes: "기록 삭제",
+    confirmNo: "취소",
+    tableAria: "로컬 최고 점수",
+    tableCaption: "점수순 로컬 상위 기록",
+    colRank: "순위",
+    colMode: "모드",
+    colApples: "사과",
+    colWhen: "시간",
+    colScore: "점수",
+    justNow: "방금 전",
+    minutesAgo: (m) => `${m}분 전`,
+    hoursAgo: (h) => `${h}시간 전`,
+    daysAgo: (d) => `${d}일 전`,
+    emptyFirst: "첫 판을 완료해 기록을 세워 보세요.",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `저장된 ${ruleLabel} ${modeLabel} 기록이 없습니다.`,
+    emptyFirstHint: "완료한 모든 판이 여기에 자동 저장됩니다.",
+    emptyFilteredHint: "다른 필터를 선택하거나 새 판을 플레이하세요.",
+    footnote:
+      "이 브라우저에만 저장되며 외부 연결을 하지 않습니다. '커스텀' 배지에 마우스를 올리면 규칙을 볼 수 있습니다.",
+  },
+  rulesDialog: {
+    title: "게임 규칙",
+    subtitle: "모든 규칙을 자유롭게 조정하세요. 변경 시 새 판이 시작됩니다.",
+    customLabel: "커스텀",
+    presetsAria: "규칙 프리셋",
+    presets: {
+      classic: "클래식",
+      goldRush: "골드 러시",
+      highStakes: "하이 스테이크",
+    },
+    groups: {
+      speed: "속도",
+      money: "코인 보상",
+      length: "뱀 길이",
+      grace: "충돌 및 보호",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "쉬움 틱 간격",
+        hint: "쉬움 모드의 이동 간격(ms). 낮을수록 빠릅니다.",
+      },
+      speedMediumMs: {
+        label: "보통 틱 간격",
+        hint: "보통 모드의 이동 간격(ms).",
+      },
+      speedHardMs: {
+        label: "어려움 틱 간격",
+        hint: "어려움 모드의 이동 간격(ms).",
+      },
+      speedRampPercent: {
+        label: "가속 비율",
+        hint: "사과 4개마다 빨라지는 비율(%). 0이면 고정 속도.",
+      },
+      moneyEasy: {
+        label: "쉬움 사과 코인",
+        hint: "쉬움에서 일반 사과당 얻는 코인.",
+      },
+      moneyMedium: {
+        label: "보통 사과 코인",
+        hint: "보통에서 일반 사과당 얻는 코인.",
+      },
+      moneyHard: {
+        label: "어려움 사과 코인",
+        hint: "어려움에서 일반 사과당 얻는 코인.",
+      },
+      goldenEvery: {
+        label: "황금 사과 주기",
+        hint: "매 N번째 사과가 황금 사과로 등장합니다.",
+      },
+      goldenMultiplier: {
+        label: "황금 보너스 배율",
+        hint: "황금 사과에 적용되는 점수 배율.",
+      },
+      startingLength: {
+        label: "시작 길이",
+        hint: "새 판 시작 시 마디 수.",
+      },
+      maxLength: {
+        label: "최대 길이",
+        hint: "이 길이에서 성장이 멈추지만 점수는 계속 오릅니다.",
+      },
+      minimumLength: {
+        label: "최소 안전 길이",
+        hint: "이 길이 아래에서 충돌하면 즉시 종료됩니다.",
+      },
+      growthPerApple: {
+        label: "사과당 성장",
+        hint: "사과를 먹을 때 늘어나는 마디 수.",
+      },
+      wallCost: {
+        label: "충돌 소모량",
+        hint: "충돌 회복 시 잃는 마디 수.",
+      },
+      wallGraceMs: {
+        label: "충돌 보호 시간",
+        hint: "충돌 후 추가 피해가 면제되는 시간(ms).",
+      },
+    },
+    exactAria: (label) => `${label} 정확한 값`,
+    exactTitle: (label) => `${label}의 정확한 수치를 입력하세요`,
+    note: "점수마다 적용된 규칙이 함께 저장되므로 커스텀 기록도 순위표에 유효하게 남습니다.",
+    resetClassic: "클래식으로 초기화",
+    done: "완료",
+  },
+  eggs: {
+    secretFound: "비밀 발견",
+    items: {
+      rainbow: {
+        title: "레인보우 런",
+        message: "크로마틱 코일 가동! 전체 아케이드 팔레트를 순환합니다.",
+      },
+      pixelParty: {
+        title: "픽셀 파티",
+        message: "캐비닛에 숨겨진 폭죽 스위치를 찾았습니다!",
+      },
+      chromaMaster: {
+        title: "크로마 마스터",
+        message: "모든 프리셋을 완벽한 순서로 선택했습니다!",
+      },
+      goldRush: {
+        title: "골드 러시",
+        message: "한 판에 황금 사과 3개 달성. 전설적인 실력!",
+      },
+      byteCabinet: {
+        title: "BYTE 잠금 해제",
+        message: "고전 아케이드 캐비닛의 숨겨진 암호입니다.",
+      },
+    },
+  },
+};
+
+const es: Translations = {
+  skipToGame: "Saltar al juego",
+  arcadeControls: "Controles del arcade",
+  howToPlay: "Cómo jugar",
+  language: {
+    label: "Idioma",
+    menuLabel: "Seleccionar idioma",
+    buttonAria: (current) => `Idioma: ${current}`,
+  },
+  theme: {
+    switchLight: "Cambiar a modo claro",
+    switchDark: "Cambiar a modo oscuro",
+    titleDark: "Modo oscuro activo. Cambiar a modo claro.",
+    titleLight: "Modo claro activo. Cambiar a modo oscuro.",
+    darkMode: "Modo oscuro",
+    lightMode: "Modo claro",
+    on: "Sí",
+    off: "No",
+  },
+  sound: {
+    mute: "Silenciar efectos",
+    enable: "Activar efectos",
+    on: "Sonido sí",
+    off: "Sonido no",
+  },
+  music: {
+    mute: "Silenciar música",
+    enable: "Activar música",
+    on: "Música sí",
+    off: "Música no",
+  },
+  rulesButton: {
+    label: "Reglas",
+    aria: "Reglas del juego",
+    title: "Reglas del juego (G)",
+  },
+  collection: {
+    title: "Colección arcade",
+    cartridgeNo: "N.º 001",
+    verifiedTitle: "Integridad verificada",
+    soloTitle: "Arcade individual",
+    sealedBuild: "Compilación sellada",
+    resetMode: "Modo reinicio",
+    soloArcade: "Arcade solo",
+    cabinetReset: "Cabina reiniciada",
+    disabledSession: "Las puntuaciones locales están desactivadas en esta sesión.",
+    savedNormally: "Las nuevas partidas se guardarán con normalidad.",
+  },
+  hud: {
+    cabinetAria: "Cabina arcade Snakebyte",
+    screenAria: "Pantalla de juego Snakebyte",
+    money: "Monedas",
+    best: "Récord",
+    resumeAria: "Reanudar partida",
+    pauseAria: "Pausar partida",
+    pauseTitle: "Pausar o reanudar (Space)",
+    enterFullscreenAria: "Pantalla completa",
+    exitFullscreenAria: "Salir de pantalla completa",
+    enterFullscreenTitle: "Pantalla completa",
+    exitFullscreenTitle: "Salir de pantalla completa",
+  },
+  start: {
+    forestAlt:
+      "Una serpiente píxel verde se acerca a una manzana roja en un bosque nocturno.",
+    eyebrow: "Original de arcade",
+    secretTitleTooltip: "La cabina guarda algunos secretos.",
+    tagline: "Come. Crece. Supera tu récord.",
+    startGame: "Jugar",
+    orPress: "o pulsa",
+    press: "pulsa",
+    spaceKey: "Space",
+    tapToPlay: "Toca para jugar",
+  },
+  paused: {
+    eyebrow: "Partida en espera",
+    title: "En pausa",
+    body: "Tu próximo bocado puede esperar.",
+    resume: "Continuar",
+    restartAria: "Reiniciar partida en pausa",
+    restart: "Reiniciar",
+    backToTitle: "Volver al título",
+  },
+  end: {
+    newBest: "Nuevo récord personal",
+    runComplete: "Partida terminada",
+    youWin: "¡Victoria!",
+    gameOver: "Fin del juego",
+    coins: "Monedas",
+    applesCount: (count) => `${count} ${count === 1 ? "manzana" : "manzanas"}`,
+    modeLabel: (modeName) => `Modo ${modeName}`,
+    openBoardAria: "Abrir marcador local",
+    topOfBoard: "Número 1 del marcador",
+    rankOnBoard: (rank) => `Puesto #${rank} en el marcador`,
+    playAgain: "Jugar de nuevo",
+    backToTitle: "Volver al título",
+  },
+  status: {
+    recoveryGrace: "Escudo de gracia",
+    ready: "Esperando orden",
+    playing: "Partida en curso",
+    paused: "Juego en pausa",
+    over: "Partida terminada",
+    won: "Tablero completado",
+    graceActive: "Gracia activa",
+    graceTitle: "Los roces contra muro o cuerpo no cuestan mientras dure la gracia",
+  },
+  touch: {
+    aria: "Instrucciones táctiles",
+    swipe: "Desliza para girar",
+    directions: "Arriba · Abajo · Izq. · Der.",
+  },
+  controls: {
+    aria: "Atajos de teclado",
+    heading: "Controles",
+    or: "o",
+    move: "Mover",
+    pauseResumeAria: "Pausar o reanudar",
+    pause: "Pausa",
+    resume: "Seguir",
+    restartAria: "Reiniciar partida",
+    restart: "Reiniciar",
+    colorAria: "Cambiar color de serpiente",
+    color: "Color",
+    boardAria: "Abrir marcador local",
+    localLeaderboard: "Marcador local",
+  },
+  footer: {
+    noCoins: "Sin fichas",
+    firewall: "Cortafuegos",
+    embedded: "Integrado",
+    devMode: "Modo dev",
+    firewallOff: "Cortafuegos off",
+  },
+  srStatus: {
+    ready: (modeName) => `Listo. Dificultad ${modeName}. Pulsa Space para empezar.`,
+    active: (status, score, fragments) =>
+      `${status}. Puntuación ${score}. ${fragments} fragmentos restantes.`,
+  },
+  modes: {
+    easy: {
+      label: "Fácil",
+      description: "Estable y permisivo",
+      track: "Paseo Lunar",
+    },
+    medium: {
+      label: "Medio",
+      description: "Giros ágiles y funk neón",
+      track: "Ritmo Neón",
+    },
+    hard: {
+      label: "Difícil",
+      description: "Velocidad vertiginosa",
+      track: "Furia Final",
+    },
+  },
+  colors: {
+    lime: "Lima",
+    mint: "Menta",
+    cyan: "Cian",
+    blue: "Azul",
+    violet: "Violeta",
+    magenta: "Magenta",
+    coral: "Coral",
+    gold: "Oro",
+    custom: "Propio",
+  },
+  side: {
+    panelAria: "Ajustes y marcador local",
+    difficultyTitle: "Dificultad",
+    difficultyOptionAria: (modeName) => `Dificultad ${modeName}`,
+    trackTitle: (trackName) => `Pista: ${trackName}`,
+    snakeColorTitle: "Color de serpiente",
+    presetsAria: "Colores predefinidos",
+    swatchAria: (colorName) => `Color ${colorName}`,
+    customColorAria: "Color personalizado",
+    customColorTitle: "Elige un color personalizado",
+    customLabel: "Propio",
+    hexInputAria: "Código hexadecimal personalizado",
+    hexButtonAria: (hex) => `Color ${hex}. Pulsa para escribir un código hex.`,
+    hexButtonTitle: "Haz clic para escribir #RRGGBB",
+    resetAria: "Restablecer color Lima",
+    resetTitle: "Volver a Lima",
+    resetLabel: "Reset",
+    colorNote: "Pulsa C para rotar · clic en hex para #RRGGBB",
+    leaderboardTitle: "Marcador",
+    localBadge: "Local",
+    savedRunsCaption: (count) =>
+      `${count} ${count === 1 ? "partida guardada" : "partidas guardadas"} aquí`,
+    emptyRunsCaption: "Tus mejores partidas en este equipo",
+    topFiveCaption: "Tus cinco mejores puntuaciones locales",
+    colMode: "Modo",
+    colScore: "Puntos",
+    customRulesAria: "Reglas propias",
+    customRulesPrefix: "Reglas propias",
+    privateNote: "Privado en este navegador",
+    viewAllAria: "Ver todas las puntuaciones",
+    viewAll: "Ver todo",
+    goldenBiteTitle: "Bocado dorado",
+    nextOne: "¡La siguiente!",
+    inCount: (count) => `En ${count}`,
+    progressAria: "Progreso hacia la próxima manzana dorada",
+    statApples: "Manzanas",
+    statLength: "Largo",
+    statPace: "Ritmo",
+    statMoney: "Valor",
+    statMoneyTitle: "Monedas por manzana normal en esta dificultad",
+    statFragments: "Escudos",
+    statFragmentsTitle: "Segmentos extra para absorber choques",
+    guideSummary: (money, rules, graceSeconds) =>
+      `${money} monedas/manzana · dorada cada ${rules.goldenEvery} · ${rules.goldenMultiplier}× · largo ${rules.startingLength}–${rules.maxLength} · +${rules.growthPerApple}/manzana · coste choque ${rules.wallCost} · gracia ${graceSeconds}s`,
+  },
+  dialogs: {
+    closeAria: "Cerrar ventana",
+    kickerScores: "Snakebyte / Marcador local",
+    kickerRules: "Snakebyte / Reglamento",
+    kickerHelp: "Snakebyte / Manual de juego",
+    helpTitle: "Cómo jugar",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `Empiezas con ${startingLength} segmentos rumbo a la primera manzana. Come para crecer. Chocar con el muro o tu cuerpo cuesta ${wallCost === 1 ? "un fragmento" : `${wallCost} fragmentos`} y otorga breve inmunidad; en el largo mínimo (${minimumLength}), otro choque termina la partida.`,
+    helpSteer: "Girar",
+    helpArrows: "Flechas",
+    helpPauseResume: "Pausa / seguir",
+    helpRestart: "Reinicio rápido",
+    helpLeaderboard: "Marcador",
+    helpSnakeColor: "Color",
+    helpGameRules: "Reglas",
+    helpOnMobile: "En móvil",
+    helpSwipeAny: "Desliza en cualquier dirección",
+    helpBiteTitle: "Cada bocado suma.",
+    helpBiteBody: (rules) =>
+      `Fácil: ${rules.moneyEasy} pts. Medio: ${rules.moneyMedium}. Difícil: ${rules.moneyHard}.`,
+    helpGoldenBody: (rules) =>
+      `Cada ${rules.goldenEvery}.ª manzana es dorada y vale ${rules.goldenMultiplier}x puntos.`,
+    helpPrivacyTitle: "Privado por diseño.",
+    helpPrivacyBody:
+      "Sin cuentas ni red. Tu marcador y color elegido se quedan únicamente en este navegador.",
+    helpGotIt: "Entendido",
+    switchTitle: "¿Cambiar de modo?",
+    switchIntro: (modeName) => ({
+      before: "Empezarás una partida nueva en ",
+      mode: modeName,
+      after: ". La partida actual terminará.",
+    }),
+    switchStart: (modeName) => `Empezar ${modeName}`,
+    switchKeep: "Seguir jugando",
+  },
+  leaderboard: {
+    title: "Marcador",
+    subtitle: "Tus mejores partidas, guardadas solo en este navegador.",
+    localBadge: "Local",
+    summaryAria: "Resumen del marcador",
+    personalBest: "Mejor marca",
+    classicBest: "Mejor clásico",
+    savedRuns: "Partidas",
+    modesPlayed: "Modos jugados",
+    filterDifficultyAria: "Filtrar por dificultad",
+    filterRuleSetAria: "Filtrar por tipo de reglas",
+    all: "Todos",
+    allRules: "Todas",
+    classic: "Clásico",
+    custom: "Propio",
+    clear: "Borrar",
+    confirmAria: "Confirmar borrado",
+    confirmPrompt: (count) =>
+      `¿Borrar las ${count} partidas guardadas? Solo afecta a este navegador y no se puede deshacer.`,
+    confirmYes: "Borrar puntos",
+    confirmNo: "Cancelar",
+    tableAria: "Puntuaciones locales",
+    tableCaption: "Tus mejores partidas ordenadas por puntuación",
+    colRank: "Pos.",
+    colMode: "Modo",
+    colApples: "Manzanas",
+    colWhen: "Cuándo",
+    colScore: "Puntos",
+    justNow: "Ahora",
+    minutesAgo: (m) => `hace ${m}m`,
+    hoursAgo: (h) => `hace ${h}h`,
+    daysAgo: (d) => `hace ${d}d`,
+    emptyFirst: "Tu primera partida marca el ritmo.",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `Aún no hay partidas ${ruleLabel} ${modeLabel}.`.replace(/\s+/g, " "),
+    emptyFirstHint: "Cada partida completada se guarda aquí automáticamente.",
+    emptyFilteredHint: "Prueba otro filtro o completa una nueva partida.",
+    footnote:
+      "Guardado solo en este navegador. Pasa el cursor sobre «Propio» para ver sus reglas.",
+  },
+  rulesDialog: {
+    title: "Reglas del juego",
+    subtitle: "Control total. Los cambios inician una nueva partida.",
+    customLabel: "Propio",
+    presetsAria: "Ajustes predefinidos",
+    presets: {
+      classic: "Clásico",
+      goldRush: "Fiebre del oro",
+      highStakes: "Alto riesgo",
+    },
+    groups: {
+      speed: "Velocidad",
+      money: "Monedas",
+      length: "Longitud",
+      grace: "Gracia y choques",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "Paso Fácil",
+        hint: "Milisegundos por paso en Fácil. Menor es más rápido.",
+      },
+      speedMediumMs: {
+        label: "Paso Medio",
+        hint: "Milisegundos por paso en Medio.",
+      },
+      speedHardMs: {
+        label: "Paso Difícil",
+        hint: "Milisegundos por paso en Difícil.",
+      },
+      speedRampPercent: {
+        label: "Aceleración",
+        hint: "Porcentaje ganado cada 4 manzanas; 0 mantiene ritmo fijo.",
+      },
+      moneyEasy: {
+        label: "Monedas Fácil",
+        hint: "Monedas por manzana normal en Fácil.",
+      },
+      moneyMedium: {
+        label: "Monedas Medio",
+        hint: "Monedas por manzana normal en Medio.",
+      },
+      moneyHard: {
+        label: "Monedas Difícil",
+        hint: "Monedas por manzana normal en Difícil.",
+      },
+      goldenEvery: {
+        label: "Frecuencia dorada",
+        hint: "Cada N manzanas aparece una manzana dorada.",
+      },
+      goldenMultiplier: {
+        label: "Bono dorado",
+        hint: "Multiplicador aplicado a la manzana dorada.",
+      },
+      startingLength: {
+        label: "Largo inicial",
+        hint: "Segmentos al comenzar una partida.",
+      },
+      maxLength: {
+        label: "Largo máximo",
+        hint: "Deja de crecer en este tope, pero sigue sumando puntos.",
+      },
+      minimumLength: {
+        label: "Largo mínimo",
+        hint: "Un choque por debajo de este largo termina la partida.",
+      },
+      growthPerApple: {
+        label: "Crecimiento",
+        hint: "Segmentos añadidos por cada manzana.",
+      },
+      wallCost: {
+        label: "Coste de choque",
+        hint: "Fragmentos perdidos al recuperarse de un golpe.",
+      },
+      wallGraceMs: {
+        label: "Tiempo de gracia",
+        hint: "Milisegundos de inmunidad tras un choque.",
+      },
+    },
+    exactAria: (label) => `Valor exacto de ${label}`,
+    exactTitle: (label) => `Introduce un valor exacto para ${label.toLowerCase()}`,
+    note: "Las puntuaciones guardan sus reglas exactas para convivir en el marcador local.",
+    resetClassic: "Restablecer Clásico",
+    done: "Listo",
+  },
+  eggs: {
+    secretFound: "Secreto descubierto",
+    items: {
+      rainbow: {
+        title: "Carrera arcoíris",
+        message: "Bobinas cromáticas activadas. Recorriendo toda la paleta.",
+      },
+      pixelParty: {
+        title: "Fiesta píxel",
+        message: "Encontraste el interruptor oculto de confeti.",
+      },
+      chromaMaster: {
+        title: "Maestro cromático",
+        message: "Todos los colores en orden perfecto. La cabina te saluda.",
+      },
+      goldRush: {
+        title: "Fiebre dorada",
+        message: "Tres manzanas doradas en una partida. Legendario.",
+      },
+      byteCabinet: {
+        title: "Byte desbloqueado",
+        message: "Un guiño secreto de los salones recreativos clásicos.",
+      },
+    },
+  },
+};
+
+const fr: Translations = {
+  skipToGame: "Aller au jeu",
+  arcadeControls: "Commandes de la borne",
+  howToPlay: "Comment jouer",
+  language: {
+    label: "Langue",
+    menuLabel: "Choisir la langue",
+    buttonAria: (current) => `Langue : ${current}`,
+  },
+  theme: {
+    switchLight: "Passer au thème clair",
+    switchDark: "Passer au thème sombre",
+    titleDark: "Thème sombre actif. Passer au thème clair.",
+    titleLight: "Thème clair actif. Passer au thème sombre.",
+    darkMode: "Mode sombre",
+    lightMode: "Mode clair",
+    on: "Oui",
+    off: "Non",
+  },
+  sound: {
+    mute: "Couper les sons",
+    enable: "Activer les sons",
+    on: "Son oui",
+    off: "Son non",
+  },
+  music: {
+    mute: "Couper la musique",
+    enable: "Activer la musique",
+    on: "Musique oui",
+    off: "Musique non",
+  },
+  rulesButton: {
+    label: "Règles",
+    aria: "Règles du jeu",
+    title: "Règles du jeu (G)",
+  },
+  collection: {
+    title: "Collection arcade",
+    cartridgeNo: "N° 001",
+    verifiedTitle: "Intégrité vérifiée",
+    soloTitle: "Borne solo",
+    sealedBuild: "Version scellée",
+    resetMode: "Mode réinit.",
+    soloArcade: "Borne solo",
+    cabinetReset: "Borne réinitialisée",
+    disabledSession: "Les scores locaux sont désactivés pour cette session.",
+    savedNormally: "Les nouvelles parties seront enregistrées normalement.",
+  },
+  hud: {
+    cabinetAria: "Borne d'arcade Snakebyte",
+    screenAria: "Écran de jeu Snakebyte",
+    money: "Pièces",
+    best: "Record",
+    resumeAria: "Reprendre la partie",
+    pauseAria: "Mettre en pause",
+    pauseTitle: "Pause ou reprise (Space)",
+    enterFullscreenAria: "Plein écran",
+    exitFullscreenAria: "Quitter le plein écran",
+    enterFullscreenTitle: "Plein écran",
+    exitFullscreenTitle: "Quitter le plein écran",
+  },
+  start: {
+    forestAlt:
+      "Un serpent pixelisé vert rejoint une pomme rouge dans une forêt au clair de lune.",
+    eyebrow: "Création arcade",
+    secretTitleTooltip: "Cette borne cache quelques secrets.",
+    tagline: "Mangez. Grandissez. Battez votre record.",
+    startGame: "Jouer",
+    orPress: "ou appuyez sur",
+    press: "appuyez sur",
+    spaceKey: "Space",
+    tapToPlay: "Touchez pour jouer",
+  },
+  paused: {
+    eyebrow: "Partie en attente",
+    title: "Pause",
+    body: "La prochaine pomme peut attendre.",
+    resume: "Reprendre",
+    restartAria: "Recommencer la partie",
+    restart: "Recommencer",
+    backToTitle: "Retour à l'écran titre",
+  },
+  end: {
+    newBest: "Nouveau record personnel",
+    runComplete: "Partie terminée",
+    youWin: "Victoire !",
+    gameOver: "Fin de partie",
+    coins: "Pièces",
+    applesCount: (count) => `${count} ${count === 1 ? "pomme" : "pommes"}`,
+    modeLabel: (modeName) => `Mode ${modeName}`,
+    openBoardAria: "Ouvrir le classement local",
+    topOfBoard: "En tête du classement",
+    rankOnBoard: (rank) => `Classé #${rank} sur cette borne`,
+    playAgain: "Rejouer",
+    backToTitle: "Retour à l'écran titre",
+  },
+  status: {
+    recoveryGrace: "Grâce active",
+    ready: "Prêt à jouer",
+    playing: "Partie en cours",
+    paused: "Jeu en pause",
+    over: "Partie terminée",
+    won: "Grille complétée",
+    graceActive: "Bouclier actif",
+    graceTitle: "Les chocs supplémentaires sont gratuits pendant la grâce",
+  },
+  touch: {
+    aria: "Instructions tactiles",
+    swipe: "Glissez pour tourner",
+    directions: "Haut · Bas · Gauche · Droite",
+  },
+  controls: {
+    aria: "Raccourcis clavier",
+    heading: "Commandes",
+    or: "ou",
+    move: "Diriger",
+    pauseResumeAria: "Pause ou reprise",
+    pause: "Pause",
+    resume: "Suite",
+    restartAria: "Recommencer",
+    restart: "Rejouer",
+    colorAria: "Changer la couleur du serpent",
+    color: "Couleur",
+    boardAria: "Ouvrir le classement local",
+    localLeaderboard: "Classement local",
+  },
+  footer: {
+    noCoins: "Partie gratuite",
+    firewall: "Pare-feu",
+    embedded: "Intégré",
+    devMode: "Mode dév",
+    firewallOff: "Pare-feu off",
+  },
+  srStatus: {
+    ready: (modeName) => `Prêt. Difficulté ${modeName}. Appuyez sur Space pour jouer.`,
+    active: (status, score, fragments) =>
+      `${status}. Score ${score}. ${fragments} fragments restants.`,
+  },
+  modes: {
+    easy: {
+      label: "Facile",
+      description: "Calme et indulgent",
+      track: "Clairière Lunaire",
+    },
+    medium: {
+      label: "Moyen",
+      description: "Virages vifs et synth-funk",
+      track: "Groove Néon",
+    },
+    hard: {
+      label: "Difficile",
+      description: "Cadence fulgurante",
+      track: "Duel Cyber",
+    },
+  },
+  colors: {
+    lime: "Citron vert",
+    mint: "Menthe",
+    cyan: "Cyan",
+    blue: "Bleu",
+    violet: "Violet",
+    magenta: "Magenta",
+    coral: "Corail",
+    gold: "Or",
+    custom: "Perso",
+  },
+  side: {
+    panelAria: "Réglages et classement local",
+    difficultyTitle: "Difficulté",
+    difficultyOptionAria: (modeName) => `Difficulté ${modeName}`,
+    trackTitle: (trackName) => `Musique : ${trackName}`,
+    snakeColorTitle: "Couleur du serpent",
+    presetsAria: "Palettes du serpent",
+    swatchAria: (colorName) => `Couleur ${colorName}`,
+    customColorAria: "Couleur personnalisée",
+    customColorTitle: "Choisir une couleur personnalisée",
+    customLabel: "Perso",
+    hexInputAria: "Code hexadécimal personnalisé",
+    hexButtonAria: (hex) => `Couleur ${hex}. Cliquez pour saisir un code hex.`,
+    hexButtonTitle: "Cliquez pour saisir #RRGGBB",
+    resetAria: "Réinitialiser en Citron vert",
+    resetTitle: "Revenir au Citron vert",
+    resetLabel: "Réinit.",
+    colorNote: "Touche C pour défiler · cliquez sur le code #RRGGBB",
+    leaderboardTitle: "Classement",
+    localBadge: "Local",
+    savedRunsCaption: (count) =>
+      `${count} ${count === 1 ? "partie enregistrée" : "parties enregistrées"}`,
+    emptyRunsCaption: "Vos meilleures parties sur cet appareil",
+    topFiveCaption: "Vos cinq meilleurs scores locaux",
+    colMode: "Mode",
+    colScore: "Score",
+    customRulesAria: "Règles perso",
+    customRulesPrefix: "Règles perso",
+    privateNote: "Privé sur ce navigateur",
+    viewAllAria: "Voir tous les scores locaux",
+    viewAll: "Tout voir",
+    goldenBiteTitle: "Pomme dorée",
+    nextOne: "La prochaine",
+    inCount: (count) => `Dans ${count}`,
+    progressAria: "Progression vers la prochaine pomme dorée",
+    statApples: "Pommes",
+    statLength: "Taille",
+    statPace: "Allure",
+    statMoney: "Gain",
+    statMoneyTitle: "Pièces gagnées par pomme normale",
+    statFragments: "Boucliers",
+    statFragmentsTitle: "Segments de réserve en cas de choc",
+    guideSummary: (money, rules, graceSeconds) =>
+      `${money} pièces/pomme · dorée toutes les ${rules.goldenEvery} · ${rules.goldenMultiplier}× · taille ${rules.startingLength}–${rules.maxLength} · +${rules.growthPerApple}/pomme · choc -${rules.wallCost} · grâce ${graceSeconds}s`,
+  },
+  dialogs: {
+    closeAria: "Fermer la fenêtre",
+    kickerScores: "Snakebyte / Tableau local",
+    kickerRules: "Snakebyte / Livre des règles",
+    kickerHelp: "Snakebyte / Manuel de jeu",
+    helpTitle: "Comment jouer",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `Vous débutez avec ${startingLength} segments face à la première pomme. Mangez pour grandir. Un choc contre un mur ou votre corps coûte ${wallCost === 1 ? "un fragment" : `${wallCost} fragments`} et offre un court répit ; sous la taille minimale (${minimumLength}), un autre choc met fin à la partie.`,
+    helpSteer: "Diriger",
+    helpArrows: "Flèches",
+    helpPauseResume: "Pause / reprise",
+    helpRestart: "Relance rapide",
+    helpLeaderboard: "Classement",
+    helpSnakeColor: "Couleur",
+    helpGameRules: "Règles",
+    helpOnMobile: "Sur mobile",
+    helpSwipeAny: "Glissez dans n'importe quelle direction",
+    helpBiteTitle: "Chaque bouchée compte.",
+    helpBiteBody: (rules) =>
+      `Facile : ${rules.moneyEasy} pts. Moyen : ${rules.moneyMedium}. Difficile : ${rules.moneyHard}.`,
+    helpGoldenBody: (rules) =>
+      `Chaque ${rules.goldenEvery}e pomme est dorée et vaut ${rules.goldenMultiplier}x points.`,
+    helpPrivacyTitle: "Confidentialité totale.",
+    helpPrivacyBody:
+      "Aucun compte, aucune requête réseau. Vos scores et réglages restent dans ce navigateur.",
+    helpGotIt: "Compris",
+    switchTitle: "Changer de mode ?",
+    switchIntro: (modeName) => ({
+      before: "Lancer une nouvelle partie en ",
+      mode: modeName,
+      after: ". Votre partie en cours prendra fin.",
+    }),
+    switchStart: (modeName) => `Lancer ${modeName}`,
+    switchKeep: "Garder cette partie",
+  },
+  leaderboard: {
+    title: "Classement",
+    subtitle: "Vos meilleures parties, stockées uniquement dans ce navigateur.",
+    localBadge: "Local",
+    summaryAria: "Résumé du classement",
+    personalBest: "Record perso",
+    classicBest: "Record classique",
+    savedRuns: "Parties",
+    modesPlayed: "Modes joués",
+    filterDifficultyAria: "Filtrer par difficulté",
+    filterRuleSetAria: "Filtrer par type de règles",
+    all: "Tous",
+    allRules: "Toutes règles",
+    classic: "Classique",
+    custom: "Perso",
+    clear: "Effacer",
+    confirmAria: "Confirmer la suppression",
+    confirmPrompt: (count) =>
+      `Effacer les ${count} parties enregistrées ? Action irréversible sur ce navigateur.`,
+    confirmYes: "Effacer les scores",
+    confirmNo: "Annuler",
+    tableAria: "Meilleurs scores locaux",
+    tableCaption: "Vos meilleures parties classées par score",
+    colRank: "Rang",
+    colMode: "Mode",
+    colApples: "Pommes",
+    colWhen: "Quand",
+    colScore: "Score",
+    justNow: "À l'instant",
+    minutesAgo: (m) => `il y a ${m} min`,
+    hoursAgo: (h) => `il y a ${h} h`,
+    daysAgo: (d) => `il y a ${d} j`,
+    emptyFirst: "Votre première partie donnera le ton.",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `Aucune partie ${ruleLabel} ${modeLabel} pour l'instant.`.replace(/\s+/g, " "),
+    emptyFirstHint: "Chaque partie terminée est enregistrée ici automatiquement.",
+    emptyFilteredHint: "Essayez un autre filtre ou terminez une nouvelle partie.",
+    footnote:
+      "Enregistré localement sans connexion réseau. Survolez un badge « Perso » pour voir ses règles.",
+  },
+  rulesDialog: {
+    title: "Règles du jeu",
+    subtitle: "Contrôle complet. Toute modification relance une partie.",
+    customLabel: "Perso",
+    presetsAria: "Préréglages de règles",
+    presets: {
+      classic: "Classique",
+      goldRush: "Ruée vers l'or",
+      highStakes: "Haut risque",
+    },
+    groups: {
+      speed: "Vitesse",
+      money: "Pièces",
+      length: "Longueur",
+      grace: "Grâce et collisions",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "Pas Facile",
+        hint: "Millisecondes par pas en Facile. Plus bas = plus rapide.",
+      },
+      speedMediumMs: {
+        label: "Pas Moyen",
+        hint: "Millisecondes par pas en Moyen.",
+      },
+      speedHardMs: {
+        label: "Pas Difficile",
+        hint: "Millisecondes par pas en Difficile.",
+      },
+      speedRampPercent: {
+        label: "Accélération",
+        hint: "Pourcentage gagné toutes les 4 pommes ; 0 pour vitesse fixe.",
+      },
+      moneyEasy: {
+        label: "Gain Facile",
+        hint: "Pièces par pomme ordinaire en Facile.",
+      },
+      moneyMedium: {
+        label: "Gain Moyen",
+        hint: "Pièces par pomme ordinaire en Moyen.",
+      },
+      moneyHard: {
+        label: "Gain Difficile",
+        hint: "Pièces par pomme ordinaire en Difficile.",
+      },
+      goldenEvery: {
+        label: "Fréquence dorée",
+        hint: "Chaque Nième pomme déclenche un bonus doré.",
+      },
+      goldenMultiplier: {
+        label: "Multiplicateur doré",
+        hint: "Multiplicateur de pièces d'une pomme dorée.",
+      },
+      startingLength: {
+        label: "Taille initiale",
+        hint: "Nombre de segments au départ.",
+      },
+      maxLength: {
+        label: "Taille maximale",
+        hint: "Le serpent cesse de grandir à cette limite mais marque toujours.",
+      },
+      minimumLength: {
+        label: "Taille minimale",
+        hint: "Un choc sous cette limite met fin à la partie.",
+      },
+      growthPerApple: {
+        label: "Croissance par pomme",
+        hint: "Segments ajoutés progressivement après chaque pomme.",
+      },
+      wallCost: {
+        label: "Coût de collision",
+        hint: "Fragments perdus lors d'un choc récupéré.",
+      },
+      wallGraceMs: {
+        label: "Durée de grâce",
+        hint: "Millisecondes d'immunité après une collision.",
+      },
+    },
+    exactAria: (label) => `Valeur exacte pour ${label}`,
+    exactTitle: (label) => `Saisir une valeur exacte (${label.toLowerCase()})`,
+    note: "Chaque score conserve ses règles exactes pour rester valide au classement local.",
+    resetClassic: "Revenir au Classique",
+    done: "Terminé",
+  },
+  eggs: {
+    secretFound: "Secret trouvé",
+    items: {
+      rainbow: {
+        title: "Course arc-en-ciel",
+        message: "Bobines chromatiques activées ! Toute la palette défile.",
+      },
+      pixelParty: {
+        title: "Fête pixel",
+        message: "Vous avez trouvé le bouton caché à confettis !",
+      },
+      chromaMaster: {
+        title: "Maître chromatique",
+        message: "Chaque teinte dans l'ordre parfait. La borne vous salue.",
+      },
+      goldRush: {
+        title: "Ruée d'or",
+        message: "Trois pommes dorées en une seule partie. Légendaire.",
+      },
+      byteCabinet: {
+        title: "Byte débloqué",
+        message: "Un code secret venu des salles d'arcade d'antan.",
+      },
+    },
+  },
+};
+
+const de: Translations = {
+  skipToGame: "Zum Spiel springen",
+  arcadeControls: "Arcade-Steuerung",
+  howToPlay: "Spielanleitung",
+  language: {
+    label: "Sprache",
+    menuLabel: "Sprache wählen",
+    buttonAria: (current) => `Sprache: ${current}`,
+  },
+  theme: {
+    switchLight: "Zum hellen Modus wechseln",
+    switchDark: "Zum dunklen Modus wechseln",
+    titleDark: "Dunkler Modus aktiv. Zum hellen Modus wechseln.",
+    titleLight: "Heller Modus aktiv. Zum dunklen Modus wechseln.",
+    darkMode: "Dunkelmodus",
+    lightMode: "Hellmodus",
+    on: "An",
+    off: "Aus",
+  },
+  sound: {
+    mute: "Ton stummschalten",
+    enable: "Ton einschalten",
+    on: "Ton an",
+    off: "Ton aus",
+  },
+  music: {
+    mute: "Musik stummschalten",
+    enable: "Musik einschalten",
+    on: "Musik an",
+    off: "Musik aus",
+  },
+  rulesButton: {
+    label: "Regeln",
+    aria: "Spielregeln",
+    title: "Spielregeln (G)",
+  },
+  collection: {
+    title: "Arcade-Sammlung",
+    cartridgeNo: "Nr. 001",
+    verifiedTitle: "Build-Integrität geprüft",
+    soloTitle: "Einzelspieler-Automat",
+    sealedBuild: "Versiegelter Build",
+    resetMode: "Reset-Modus",
+    soloArcade: "Solo-Arcade",
+    cabinetReset: "Automat zurückgesetzt",
+    disabledSession: "Lokale Highscores sind für diese Sitzung deaktiviert.",
+    savedNormally: "Neue Läufe werden normal gespeichert.",
+  },
+  hud: {
+    cabinetAria: "Snakebyte Arcade-Automat",
+    screenAria: "Snakebyte Spielfeld",
+    money: "Münzen",
+    best: "Rekord",
+    resumeAria: "Spiel fortsetzen",
+    pauseAria: "Spiel pausieren",
+    pauseTitle: "Pause oder weiter (Space)",
+    enterFullscreenAria: "Vollbild starten",
+    exitFullscreenAria: "Vollbild beenden",
+    enterFullscreenTitle: "Vollbild",
+    exitFullscreenTitle: "Vollbild beenden",
+  },
+  start: {
+    forestAlt:
+      "Eine grüne Pixelschlange trifft im Mondscheinwald auf einen roten Apfel.",
+    eyebrow: "Arcade-Original",
+    secretTitleTooltip: "Dieser Automat hütet ein paar Geheimnisse.",
+    tagline: "Futtern. Wachsen. Rekord knacken.",
+    startGame: "Spiel starten",
+    orPress: "oder drücke",
+    press: "drücke",
+    spaceKey: "Space",
+    tapToPlay: "Tippen zum Spielen",
+  },
+  paused: {
+    eyebrow: "Lauf pausiert",
+    title: "Pause",
+    body: "Der nächste Apfel läuft nicht weg.",
+    resume: "Weiter",
+    restartAria: "Pausierten Lauf neu starten",
+    restart: "Neu starten",
+    backToTitle: "Zum Titelbild",
+  },
+  end: {
+    newBest: "Neuer persönlicher Rekord",
+    runComplete: "Lauf beendet",
+    youWin: "Gewonnen!",
+    gameOver: "Spiel vorbei",
+    coins: "Münzen",
+    applesCount: (count) => `${count} ${count === 1 ? "Apfel" : "Äpfel"}`,
+    modeLabel: (modeName) => `Modus ${modeName}`,
+    openBoardAria: "Lokale Bestenliste öffnen",
+    topOfBoard: "Platz 1 der Bestenliste",
+    rankOnBoard: (rank) => `Platz #${rank} auf der Liste`,
+    playAgain: "Nochmal spielen",
+    backToTitle: "Zum Titelbild",
+  },
+  status: {
+    recoveryGrace: "Schutzzeit aktiv",
+    ready: "Bereit für Eingabe",
+    playing: "Lauf aktiv",
+    paused: "Pausiert",
+    over: "Lauf beendet",
+    won: "Feld geräumt",
+    graceActive: "Schutz aktiv",
+    graceTitle: "Weitere Treffer kosten nichts, solange die Schutzzeit läuft",
+  },
+  touch: {
+    aria: "Touch-Steuerung",
+    swipe: "Wischen zum Lenken",
+    directions: "Hoch · Runter · Links · Rechts",
+  },
+  controls: {
+    aria: "Tastenkürzel",
+    heading: "Steuerung",
+    or: "oder",
+    move: "Lenken",
+    pauseResumeAria: "Pausieren oder fortsetzen",
+    pause: "Pause",
+    resume: "Weiter",
+    restartAria: "Lauf neu starten",
+    restart: "Neustart",
+    colorAria: "Schlangenfarbe wechseln",
+    color: "Farbe",
+    boardAria: "Lokale Bestenliste öffnen",
+    localLeaderboard: "Lokale Bestenliste",
+  },
+  footer: {
+    noCoins: "Freispiel ohne Münzen",
+    firewall: "Firewall",
+    embedded: "Eingebettet",
+    devMode: "Dev-Modus",
+    firewallOff: "Firewall aus",
+  },
+  srStatus: {
+    ready: (modeName) => `Bereit. Schwierigkeit ${modeName}. Space zum Starten.`,
+    active: (status, score, fragments) =>
+      `${status}. Punkte ${score}. Noch ${fragments} Schutzsegmente.`,
+  },
+  modes: {
+    easy: {
+      label: "Leicht",
+      description: "Ruhig und verzeihend",
+      track: "Mondlichtwiese",
+    },
+    medium: {
+      label: "Mittel",
+      description: "Flotte Kurven & Synth-Funk",
+      track: "Neon-Groove",
+    },
+    hard: {
+      label: "Schwer",
+      description: "Rasantes Boss-Tempo",
+      track: "Boss-Overdrive",
+    },
+  },
+  colors: {
+    lime: "Limette",
+    mint: "Minze",
+    cyan: "Cyan",
+    blue: "Blau",
+    violet: "Violett",
+    magenta: "Magenta",
+    coral: "Koralle",
+    gold: "Gold",
+    custom: "Eigene",
+  },
+  side: {
+    panelAria: "Einstellungen und lokale Bestenliste",
+    difficultyTitle: "Schwierigkeit",
+    difficultyOptionAria: (modeName) => `Schwierigkeit ${modeName}`,
+    trackTitle: (trackName) => `Musik: ${trackName}`,
+    snakeColorTitle: "Schlangenfarbe",
+    presetsAria: "Farbvorlagen",
+    swatchAria: (colorName) => `Farbe ${colorName}`,
+    customColorAria: "Eigene Schlangenfarbe",
+    customColorTitle: "Eigene Farbe wählen",
+    customLabel: "Eigene",
+    hexInputAria: "Eigener Hex-Farbcode",
+    hexButtonAria: (hex) => `Hex-Farbe ${hex}. Klicken zum Eingeben.`,
+    hexButtonTitle: "Klicken, um #RRGGBB einzugeben",
+    resetAria: "Farbe auf Limette zurücksetzen",
+    resetTitle: "Auf Limette zurücksetzen",
+    resetLabel: "Reset",
+    colorNote: "C wechselt Vorlagen · Hex anklicken für #RRGGBB",
+    leaderboardTitle: "Bestenliste",
+    localBadge: "Lokal",
+    savedRunsCaption: (count) =>
+      `${count} ${count === 1 ? "Lauf" : "Läufe"} auf diesem Gerät`,
+    emptyRunsCaption: "Deine besten Läufe auf diesem Gerät",
+    topFiveCaption: "Deine Top 5 auf diesem Gerät",
+    colMode: "Modus",
+    colScore: "Punkte",
+    customRulesAria: "Eigene Regeln",
+    customRulesPrefix: "Eigene Regeln",
+    privateNote: "Nur in diesem Browser",
+    viewAllAria: "Alle lokalen Punkte anzeigen",
+    viewAll: "Alle zeigen",
+    goldenBiteTitle: "Goldapfel",
+    nextOne: "Der nächste!",
+    inCount: (count) => `In ${count}`,
+    progressAria: "Fortschritt bis zum nächsten Goldapfel",
+    statApples: "Äpfel",
+    statLength: "Länge",
+    statPace: "Tempo",
+    statMoney: "Wert",
+    statMoneyTitle: "Münzen pro normalem Apfel",
+    statFragments: "Reserve",
+    statFragmentsTitle: "Verbleibende Puffersegmente bei Kollisionen",
+    guideSummary: (money, rules, graceSeconds) =>
+      `${money} Münzen/Apfel · Gold alle ${rules.goldenEvery} · ${rules.goldenMultiplier}× · Länge ${rules.startingLength}–${rules.maxLength} · +${rules.growthPerApple}/Apfel · Treffer -${rules.wallCost} · Schutz ${graceSeconds}s`,
+  },
+  dialogs: {
+    closeAria: "Dialog schließen",
+    kickerScores: "Snakebyte / Lokale Bestenliste",
+    kickerRules: "Snakebyte / Regelwerk",
+    kickerHelp: "Snakebyte / Handbuch",
+    helpTitle: "Spielanleitung",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `Du startest mit ${startingLength} Segmenten. Friss Äpfel, um zu wachsen. Ein Wand- oder Körpertreffer kostet ${wallCost === 1 ? "ein Segment" : `${wallCost} Segmente`} und gewährt kurzen Schutz; unter der Mindestlänge (${minimumLength}) beendet ein weiterer Treffer den Lauf.`,
+    helpSteer: "Lenken",
+    helpArrows: "Pfeile",
+    helpPauseResume: "Pause / weiter",
+    helpRestart: "Sofort-Neustart",
+    helpLeaderboard: "Bestenliste",
+    helpSnakeColor: "Farbe",
+    helpGameRules: "Regeln",
+    helpOnMobile: "Mobil",
+    helpSwipeAny: "In beliebige Richtung wischen",
+    helpBiteTitle: "Jeder Bissen zählt.",
+    helpBiteBody: (rules) =>
+      `Leicht: ${rules.moneyEasy} Pkt. Mittel: ${rules.moneyMedium}. Schwer: ${rules.moneyHard}.`,
+    helpGoldenBody: (rules) =>
+      `Jeder ${rules.goldenEvery}. Apfel ist golden und bringt ${rules.goldenMultiplier}x Punkte.`,
+    helpPrivacyTitle: "Privat von Grund auf.",
+    helpPrivacyBody:
+      "Kein Konto, keine Netzwerkverbindung. Bestenliste und Farben bleiben lokal im Browser.",
+    helpGotIt: "Alles klar",
+    switchTitle: "Modus wechseln?",
+    switchIntro: (modeName) => ({
+      before: "Neuen Lauf auf ",
+      mode: modeName,
+      after: " starten. Dein aktueller Lauf endet.",
+    }),
+    switchStart: (modeName) => `${modeName} starten`,
+    switchKeep: "Weiterspielen",
+  },
+  leaderboard: {
+    title: "Bestenliste",
+    subtitle: "Deine besten Läufe, nur in diesem Browser gespeichert.",
+    localBadge: "Lokal",
+    summaryAria: "Bestenlisten-Übersicht",
+    personalBest: "Rekord",
+    classicBest: "Klassik-Bestwert",
+    savedRuns: "Läufe",
+    modesPlayed: "Gespielte Modi",
+    filterDifficultyAria: "Nach Schwierigkeit filtern",
+    filterRuleSetAria: "Nach Regeltyp filtern",
+    all: "Alle",
+    allRules: "Alle Regeln",
+    classic: "Klassik",
+    custom: "Eigene",
+    clear: "Löschen",
+    confirmAria: "Löschen bestätigen",
+    confirmPrompt: (count) =>
+      `Alle ${count} gespeicherten Läufe löschen? Dies betrifft nur diesen Browser.`,
+    confirmYes: "Punkte löschen",
+    confirmNo: "Abbrechen",
+    tableAria: "Lokale Highscores",
+    tableCaption: "Deine besten Läufe nach Punktzahl",
+    colRank: "Rang",
+    colMode: "Modus",
+    colApples: "Äpfel",
+    colWhen: "Wann",
+    colScore: "Punkte",
+    justNow: "Gerade eben",
+    minutesAgo: (m) => `vor ${m} Min.`,
+    hoursAgo: (h) => `vor ${h} Std.`,
+    daysAgo: (d) => `vor ${d} T.`,
+    emptyFirst: "Dein erster Lauf gibt das Tempo vor.",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `Noch keine ${ruleLabel} ${modeLabel} Läufe.`.replace(/\s+/g, " "),
+    emptyFirstHint: "Jeder abgeschlossene Lauf wird automatisch gespeichert.",
+    emptyFilteredHint: "Wähle einen anderen Filter oder spiele eine Runde.",
+    footnote:
+      "Nur lokal gespeichert, ohne Netzwerk. Fahre über „Eigene“, um die Regeln zu prüfen.",
+  },
+  rulesDialog: {
+    title: "Spielregeln",
+    subtitle: "Volle Kontrolle. Änderungen starten einen frischen Lauf.",
+    customLabel: "Eigene",
+    presetsAria: "Regelvorlagen",
+    presets: {
+      classic: "Klassik",
+      goldRush: "Goldrausch",
+      highStakes: "Hoher Einsatz",
+    },
+    groups: {
+      speed: "Tempo",
+      money: "Münzen",
+      length: "Länge",
+      grace: "Schutz & Treffer",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "Takt Leicht",
+        hint: "Millisekunden pro Schritt auf Leicht. Kleiner = schneller.",
+      },
+      speedMediumMs: {
+        label: "Takt Mittel",
+        hint: "Millisekunden pro Schritt auf Mittel.",
+      },
+      speedHardMs: {
+        label: "Takt Schwer",
+        hint: "Millisekunden pro Schritt auf Schwer.",
+      },
+      speedRampPercent: {
+        label: "Tempokurve",
+        hint: "Prozentzuwachs alle 4 Äpfel; 0 für konstantes Tempo.",
+      },
+      moneyEasy: {
+        label: "Münzen Leicht",
+        hint: "Münzen pro normalem Apfel auf Leicht.",
+      },
+      moneyMedium: {
+        label: "Münzen Mittel",
+        hint: "Münzen pro normalem Apfel auf Mittel.",
+      },
+      moneyHard: {
+        label: "Münzen Schwer",
+        hint: "Münzen pro normalem Apfel auf Schwer.",
+      },
+      goldenEvery: {
+        label: "Goldapfel-Rate",
+        hint: "Jeder N-te Apfel wird zum Goldapfel.",
+      },
+      goldenMultiplier: {
+        label: "Gold-Multiplikator",
+        hint: "Münz-Faktor für Goldäpfel.",
+      },
+      startingLength: {
+        label: "Startlänge",
+        hint: "Segmente zu Beginn eines Laufs.",
+      },
+      maxLength: {
+        label: "Maximallänge",
+        hint: "Ab hier wächst die Schlange nicht weiter, punktet aber normal.",
+      },
+      minimumLength: {
+        label: "Mindestlänge",
+        hint: "Ein Treffer unterhalb dieser Länge beendet das Spiel.",
+      },
+      growthPerApple: {
+        label: "Wachstum pro Apfel",
+        hint: "Zusätzliche Segmente pro gefressenem Apfel.",
+      },
+      wallCost: {
+        label: "Kollisionskosten",
+        hint: "Verlorene Segmente bei einem abgefangenem Treffer.",
+      },
+      wallGraceMs: {
+        label: "Schutzzeit",
+        hint: "Millisekunden Unverwundbarkeit nach einem Treffer.",
+      },
+    },
+    exactAria: (label) => `Exakter Wert für ${label}`,
+    exactTitle: (label) => `Exakten Wert für ${label} eingeben`,
+    note: "Jeder Lauf speichert sein exaktes Regelset und bleibt in der lokalen Bestenliste gültig.",
+    resetClassic: "Auf Klassik zurücksetzen",
+    done: "Fertig",
+  },
+  eggs: {
+    secretFound: "Geheimnis entdeckt",
+    items: {
+      rainbow: {
+        title: "Regenbogenlauf",
+        message: "Chromatische Spulen aktiv! Alle Arcade-Farben rotieren.",
+      },
+      pixelParty: {
+        title: "Pixel-Party",
+        message: "Du hast den versteckten Konfetti-Schalter gefunden!",
+      },
+      chromaMaster: {
+        title: "Chroma-Meister",
+        message: "Jede Farbe in perfekter Reihenfolge. Der Automat salutiert.",
+      },
+      goldRush: {
+        title: "Goldrausch",
+        message: "Drei Goldäpfel in einem Lauf. Legendär!",
+      },
+      byteCabinet: {
+        title: "Byte entsperrt",
+        message: "Ein Geheimcode aus den alten Spielhallen.",
+      },
+    },
+  },
+};
+
+const pt: Translations = {
+  skipToGame: "Ir para o jogo",
+  arcadeControls: "Controles do fliperama",
+  howToPlay: "Como jogar",
+  language: {
+    label: "Idioma",
+    menuLabel: "Selecionar idioma",
+    buttonAria: (current) => `Idioma: ${current}`,
+  },
+  theme: {
+    switchLight: "Mudar para modo claro",
+    switchDark: "Mudar para modo escuro",
+    titleDark: "Modo escuro ativo. Mudar para modo claro.",
+    titleLight: "Modo claro ativo. Mudar para modo escuro.",
+    darkMode: "Modo escuro",
+    lightMode: "Modo claro",
+    on: "On",
+    off: "Off",
+  },
+  sound: {
+    mute: "Silenciar efeitos",
+    enable: "Ativar efeitos",
+    on: "Som on",
+    off: "Som off",
+  },
+  music: {
+    mute: "Silenciar música",
+    enable: "Ativar música",
+    on: "Música on",
+    off: "Música off",
+  },
+  rulesButton: {
+    label: "Regras",
+    aria: "Regras do jogo",
+    title: "Regras do jogo (G)",
+  },
+  collection: {
+    title: "Coleção arcade",
+    cartridgeNo: "Nº 001",
+    verifiedTitle: "Integridade verificada",
+    soloTitle: "Arcade individual",
+    sealedBuild: "Versão selada",
+    resetMode: "Modo reset",
+    soloArcade: "Arcade solo",
+    cabinetReset: "Gabinete reiniciado",
+    disabledSession: "Os placares locais estão desativados nesta sessão.",
+    savedNormally: "Novas partidas serão salvas normalmente.",
+  },
+  hud: {
+    cabinetAria: "Gabinete arcade Snakebyte",
+    screenAria: "Tela do jogo Snakebyte",
+    money: "Moedas",
+    best: "Recorde",
+    resumeAria: "Retomar jogo",
+    pauseAria: "Pausar jogo",
+    pauseTitle: "Pausar ou retomar (Space)",
+    enterFullscreenAria: "Tela cheia",
+    exitFullscreenAria: "Sair da tela cheia",
+    enterFullscreenTitle: "Tela cheia",
+    exitFullscreenTitle: "Sair da tela cheia",
+  },
+  start: {
+    forestAlt:
+      "Uma cobra pixelada verde encontra uma maçã vermelha em uma floresta iluminada pela lua.",
+    eyebrow: "Original de arcade",
+    secretTitleTooltip: "Este gabinete guarda alguns segredos.",
+    tagline: "Coma. Cresça. Supere seu recorde.",
+    startGame: "Iniciar jogo",
+    orPress: "ou aperte",
+    press: "aperte",
+    spaceKey: "Space",
+    tapToPlay: "Toque para jogar",
+  },
+  paused: {
+    eyebrow: "Partida aguardando",
+    title: "Pausado",
+    body: "Sua próxima mordida pode esperar.",
+    resume: "Continuar",
+    restartAria: "Reiniciar partida pausada",
+    restart: "Reiniciar",
+    backToTitle: "Voltar ao título",
+  },
+  end: {
+    newBest: "Novo recorde pessoal",
+    runComplete: "Partida concluída",
+    youWin: "Você venceu!",
+    gameOver: "Fim de jogo",
+    coins: "Moedas",
+    applesCount: (count) => `${count} ${count === 1 ? "maçã" : "maçãs"}`,
+    modeLabel: (modeName) => `Modo ${modeName}`,
+    openBoardAria: "Abrir placar local",
+    topOfBoard: "Topo do placar",
+    rankOnBoard: (rank) => `No placar em #${rank}`,
+    playAgain: "Jogar novamente",
+    backToTitle: "Voltar ao título",
+  },
+  status: {
+    recoveryGrace: "Escudo ativo",
+    ready: "Aguardando comando",
+    playing: "Partida em andamento",
+    paused: "Jogo pausado",
+    over: "Partida concluída",
+    won: "Tabuleiro completo",
+    graceActive: "Proteção ativa",
+    graceTitle: "Batidas extras não custam segmentos enquanto a proteção durar",
+  },
+  touch: {
+    aria: "Instruções de toque",
+    swipe: "Deslize para virar",
+    directions: "Cima · Baixo · Esq. · Dir.",
+  },
+  controls: {
+    aria: "Atalhos do teclado",
+    heading: "Controles",
+    or: "ou",
+    move: "Mover",
+    pauseResumeAria: "Pausar ou retomar",
+    pause: "Pausar",
+    resume: "Seguir",
+    restartAria: "Reiniciar partida",
+    restart: "Reiniciar",
+    colorAria: "Alternar cor da cobra",
+    color: "Cor",
+    boardAria: "Abrir placar local",
+    localLeaderboard: "Placar local",
+  },
+  footer: {
+    noCoins: "Sem fichas",
+    firewall: "Firewall",
+    embedded: "Incorporado",
+    devMode: "Modo dev",
+    firewallOff: "Firewall off",
+  },
+  srStatus: {
+    ready: (modeName) => `Pronto. Dificuldade ${modeName}. Aperte Space para jogar.`,
+    active: (status, score, fragments) =>
+      `${status}. Pontuação ${score}. ${fragments} fragmentos restantes.`,
+  },
+  modes: {
+    easy: {
+      label: "Fácil",
+      description: "Estável e generoso",
+      track: "Trilha Luar",
+    },
+    medium: {
+      label: "Médio",
+      description: "Curvas ágeis e synth-funk",
+      track: "Groove Neon",
+    },
+    hard: {
+      label: "Difícil",
+      description: "Ritmo alucinante",
+      track: "Fúria Cyber",
+    },
+  },
+  colors: {
+    lime: "Lima",
+    mint: "Menta",
+    cyan: "Ciano",
+    blue: "Azul",
+    violet: "Violeta",
+    magenta: "Magenta",
+    coral: "Coral",
+    gold: "Ouro",
+    custom: "Própria",
+  },
+  side: {
+    panelAria: "Configurações e placar local",
+    difficultyTitle: "Dificuldade",
+    difficultyOptionAria: (modeName) => `Dificuldade ${modeName}`,
+    trackTitle: (trackName) => `Trilha: ${trackName}`,
+    snakeColorTitle: "Cor da cobra",
+    presetsAria: "Paletas da cobra",
+    swatchAria: (colorName) => `Cor ${colorName}`,
+    customColorAria: "Cor personalizada",
+    customColorTitle: "Escolha uma cor personalizada",
+    customLabel: "Própria",
+    hexInputAria: "Código hexadecimal personalizado",
+    hexButtonAria: (hex) => `Cor ${hex}. Clique para digitar um código hex.`,
+    hexButtonTitle: "Clique para digitar #RRGGBB",
+    resetAria: "Restaurar cor Lima",
+    resetTitle: "Voltar para Lima",
+    resetLabel: "Reset",
+    colorNote: "Aperte C para alternar · clique no hex para #RRGGBB",
+    leaderboardTitle: "Placar",
+    localBadge: "Local",
+    savedRunsCaption: (count) =>
+      `${count} ${count === 1 ? "partida salva" : "partidas salvas"} neste aparelho`,
+    emptyRunsCaption: "Suas melhores partidas neste aparelho",
+    topFiveCaption: "Suas cinco maiores pontuações locais",
+    colMode: "Modo",
+    colScore: "Pontos",
+    customRulesAria: "Regras próprias",
+    customRulesPrefix: "Regras próprias",
+    privateNote: "Privado neste navegador",
+    viewAllAria: "Ver todas as pontuações",
+    viewAll: "Ver tudo",
+    goldenBiteTitle: "Mordida dourada",
+    nextOne: "A próxima!",
+    inCount: (count) => `Faltam ${count}`,
+    progressAria: "Progresso até a próxima maçã dourada",
+    statApples: "Maçãs",
+    statLength: "Tamanho",
+    statPace: "Ritmo",
+    statMoney: "Valor",
+    statMoneyTitle: "Moedas por maçã comum nesta dificuldade",
+    statFragments: "Escudos",
+    statFragmentsTitle: "Segmentos extras para recuperar colisões",
+    guideSummary: (money, rules, graceSeconds) =>
+      `${money} moedas/maçã · dourada a cada ${rules.goldenEvery} · ${rules.goldenMultiplier}× · tam. ${rules.startingLength}–${rules.maxLength} · +${rules.growthPerApple}/maçã · colisão -${rules.wallCost} · proteção ${graceSeconds}s`,
+  },
+  dialogs: {
+    closeAria: "Fechar janela",
+    kickerScores: "Snakebyte / Placar local",
+    kickerRules: "Snakebyte / Livro de regras",
+    kickerHelp: "Snakebyte / Manual do jogo",
+    helpTitle: "Como jogar",
+    helpIntro: (startingLength, wallCost, minimumLength) =>
+      `Você começa com ${startingLength} segmentos rumo à primeira maçã. Coma para crescer. Bater na parede ou no corpo custa ${wallCost === 1 ? "um fragmento" : `${wallCost} fragmentos`} e dá breve proteção; no tamanho mínimo (${minimumLength}), outra batida encerra a partida.`,
+    helpSteer: "Virar",
+    helpArrows: "Setas",
+    helpPauseResume: "Pausar / seguir",
+    helpRestart: "Reinício imediato",
+    helpLeaderboard: "Placar",
+    helpSnakeColor: "Cor da cobra",
+    helpGameRules: "Regras",
+    helpOnMobile: "No celular",
+    helpSwipeAny: "Deslize em qualquer direção",
+    helpBiteTitle: "Cada mordida conta.",
+    helpBiteBody: (rules) =>
+      `Fácil: ${rules.moneyEasy} pts. Médio: ${rules.moneyMedium}. Difícil: ${rules.moneyHard}.`,
+    helpGoldenBody: (rules) =>
+      `Cada ${rules.goldenEvery}ª maçã é dourada e vale ${rules.goldenMultiplier}x pontos.`,
+    helpPrivacyTitle: "Privado por natureza.",
+    helpPrivacyBody:
+      "Sem conta, sem rede. Seu placar local e sua cor ficam apenas neste navegador.",
+    helpGotIt: "Entendi",
+    switchTitle: "Trocar de modo?",
+    switchIntro: (modeName) => ({
+      before: "Iniciar uma nova partida no ",
+      mode: modeName,
+      after: ". Sua partida atual será encerrada.",
+    }),
+    switchStart: (modeName) => `Iniciar ${modeName}`,
+    switchKeep: "Manter partida",
+  },
+  leaderboard: {
+    title: "Placar",
+    subtitle: "Suas melhores partidas, salvas somente neste navegador.",
+    localBadge: "Local",
+    summaryAria: "Resumo do placar",
+    personalBest: "Recorde pessoal",
+    classicBest: "Melhor clássico",
+    savedRuns: "Partidas",
+    modesPlayed: "Modos jogados",
+    filterDifficultyAria: "Filtrar por dificuldade",
+    filterRuleSetAria: "Filtrar por conjunto de regras",
+    all: "Todos",
+    allRules: "Todas regras",
+    classic: "Clássico",
+    custom: "Próprio",
+    clear: "Limpar",
+    confirmAria: "Confirmar limpeza",
+    confirmPrompt: (count) =>
+      `Apagar todas as ${count} partidas salvas? Isso afeta apenas este navegador.`,
+    confirmYes: "Apagar placar",
+    confirmNo: "Cancelar",
+    tableAria: "Recordes locais",
+    tableCaption: "Suas melhores partidas ordenadas por pontuação",
+    colRank: "Pos.",
+    colMode: "Modo",
+    colApples: "Maçãs",
+    colWhen: "Quando",
+    colScore: "Pontos",
+    justNow: "Agora",
+    minutesAgo: (m) => `há ${m}m`,
+    hoursAgo: (h) => `há ${h}h`,
+    daysAgo: (d) => `há ${d}d`,
+    emptyFirst: "Sua primeira partida dita o ritmo.",
+    emptyFiltered: (ruleLabel, modeLabel) =>
+      `Nenhuma partida ${ruleLabel} ${modeLabel} ainda.`.replace(/\s+/g, " "),
+    emptyFirstHint: "Toda partida concluída é salva aqui automaticamente.",
+    emptyFilteredHint: "Tente outro filtro ou conclua uma nova partida.",
+    footnote:
+      "Salvo apenas neste navegador, sem rede. Passe o mouse sobre «Próprio» para ver as regras.",
+  },
+  rulesDialog: {
+    title: "Regras do jogo",
+    subtitle: "Controle total. Alterações iniciam uma nova partida.",
+    customLabel: "Próprio",
+    presetsAria: "Predefinições de regras",
+    presets: {
+      classic: "Clássico",
+      goldRush: "Corrida do ouro",
+      highStakes: "Tudo ou nada",
+    },
+    groups: {
+      speed: "Velocidade",
+      money: "Moedas",
+      length: "Tamanho",
+      grace: "Proteção e colisões",
+    },
+    fields: {
+      speedEasyMs: {
+        label: "Passo Fácil",
+        hint: "Milissegundos por passo no Fácil. Menor é mais rápido.",
+      },
+      speedMediumMs: {
+        label: "Passo Médio",
+        hint: "Milissegundos por passo no Médio.",
+      },
+      speedHardMs: {
+        label: "Passo Difícil",
+        hint: "Milissegundos por passo no Difícil.",
+      },
+      speedRampPercent: {
+        label: "Aceleração",
+        hint: "Percentual ganho a cada 4 maçãs; 0 mantém ritmo fixo.",
+      },
+      moneyEasy: {
+        label: "Moedas Fácil",
+        hint: "Moedas por maçã normal no Fácil.",
+      },
+      moneyMedium: {
+        label: "Moedas Médio",
+        hint: "Moedas por maçã normal no Médio.",
+      },
+      moneyHard: {
+        label: "Moedas Difícil",
+        hint: "Moedas por maçã normal no Difícil.",
+      },
+      goldenEvery: {
+        label: "Taxa dourada",
+        hint: "Cada N-ésima maçã ativa o bônus dourado.",
+      },
+      goldenMultiplier: {
+        label: "Bônus dourado",
+        hint: "Multiplicador de moedas da maçã dourada.",
+      },
+      startingLength: {
+        label: "Tamanho inicial",
+        hint: "Segmentos no início da partida.",
+      },
+      maxLength: {
+        label: "Tamanho máximo",
+        hint: "Para de crescer neste limite, mas continua pontuando.",
+      },
+      minimumLength: {
+        label: "Tamanho mínimo",
+        hint: "Uma colisão abaixo deste limite encerra a partida.",
+      },
+      growthPerApple: {
+        label: "Crescimento por maçã",
+        hint: "Segmentos adicionados após cada maçã.",
+      },
+      wallCost: {
+        label: "Custo de colisão",
+        hint: "Fragmentos perdidos ao recuperar uma batida.",
+      },
+      wallGraceMs: {
+        label: "Tempo de proteção",
+        hint: "Milissegundos de imunidade após uma batida.",
+      },
+    },
+    exactAria: (label) => `Valor exato de ${label}`,
+    exactTitle: (label) => `Digite um valor exato para ${label.toLowerCase()}`,
+    note: "As pontuações registram as regras exatas usadas para permanecerem válidas no placar local.",
+    resetClassic: "Restaurar Clássico",
+    done: "Concluir",
+  },
+  eggs: {
+    secretFound: "Segredo encontrado",
+    items: {
+      rainbow: {
+        title: "Corrida arco-íris",
+        message: "Bobinas cromáticas ativadas! Percorrendo toda a paleta.",
+      },
+      pixelParty: {
+        title: "Festa pixel",
+        message: "Você achou o botão secreto de confete do gabinete!",
+      },
+      chromaMaster: {
+        title: "Mestre cromático",
+        message: "Todas as cores na ordem perfeita. O gabinete saúda você.",
+      },
+      goldRush: {
+        title: "Corrida dourada",
+        message: "Três maçãs douradas em uma partida. Lendário!",
+      },
+      byteCabinet: {
+        title: "Byte desbloqueado",
+        message: "Um segredo clássico dos antigos fliperamas.",
+      },
+    },
+  },
+};
+
+export const TRANSLATIONS: Record<LanguageCode, Translations> = {
+  en,
+  "zh-TW": zhTW,
+  ja,
+  ko,
+  es,
+  fr,
+  de,
+  pt,
+};
+
+export type I18nValue = {
+  language: LanguageCode;
+  setLanguage: (lang: LanguageCode) => void;
+  t: Translations;
+};
+
+const defaultContext: I18nValue = {
+  language: DEFAULT_LANGUAGE,
+  setLanguage: () => {},
+  t: TRANSLATIONS.en,
+};
+
+const I18nContext = createContext<I18nValue>(defaultContext);
+
+export function I18nProvider({
+  language,
+  onLanguageChange,
+  children,
+}: {
+  language: LanguageCode;
+  onLanguageChange: (lang: LanguageCode) => void;
+  children: ReactNode;
+}) {
+  const normalized = normalizeLanguage(language);
+  return createElement(
+    I18nContext.Provider,
+    {
+      value: {
+        language: normalized,
+        setLanguage: onLanguageChange,
+        t: TRANSLATIONS[normalized],
+      },
+    },
+    children,
+  );
+}
+
+export function useI18n() {
+  return useContext(I18nContext);
+}

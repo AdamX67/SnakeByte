@@ -49,6 +49,8 @@ export type SnakePalette = {
   speckle: string;
   nostril: string;
   floatText: string;
+  neon: string;
+  neonCore: string;
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -121,6 +123,17 @@ export function makeSnakePalette(input: string): SnakePalette {
   const darkEdge = hslToHex(hue, rimSaturation, 0.46);
   const darkOutline = hslToHex(hue, rimSaturation * 0.85, 0.31);
   const darkConnector = hslToHex(hue, rimSaturation * 0.9, 0.36);
+  const neonHue = saturation < 0.08 ? 198 : hue;
+  const neonSat = saturation < 0.08 ? 0.92 : clamp(Math.max(saturation, 0.9), 0.9, 1);
+  let neon = hslToHex(neonHue, neonSat, 0.62);
+  if (neon === base) {
+    neon = hslToHex(neonHue, neonSat, 0.58);
+  }
+  const neonCore = hslToHex(
+    neonHue,
+     saturation < 0.08 ? 0.85 : clamp(Math.max(saturation, 0.78), 0.78, 1),
+    0.84,
+  );
 
   return {
     base,
@@ -136,7 +149,19 @@ export function makeSnakePalette(input: string): SnakePalette {
     speckle: shade(-0.12),
     nostril: isDarkBase ? darkEdge : shade(-0.34, 0.84),
     floatText: shade(0.19, 0.9),
+    neon,
+    neonCore,
   };
+}
+
+/** Converts a validated 6-digit hex color into an rgba() string with clamped alpha. */
+export function hexWithAlpha(hex: string, alpha: number) {
+  const safe = normalizeSnakeColor(hex) ?? DEFAULT_SNAKE_COLOR;
+  const r = Number.parseInt(safe.slice(1, 3), 16);
+  const g = Number.parseInt(safe.slice(3, 5), 16);
+  const b = Number.parseInt(safe.slice(5, 7), 16);
+  const a = Math.round(clamp(alpha, 0, 1) * 1000) / 1000;
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
 /** Maps the engine's original green burst flecks to the selected palette. */

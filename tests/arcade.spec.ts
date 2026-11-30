@@ -1249,3 +1249,63 @@ test.describe("touch cabinet", () => {
     await expect(page.getByRole("dialog")).toBeInViewport();
   });
 });
+
+test("language selector translates cabinet copy, mode soundtracks, and persists across reloads", async ({
+  page,
+}) => {
+  await expect(page.getByTestId("mode-track-easy")).toContainText(
+    "Meadow Walk",
+  );
+  await expect(page.getByTestId("mode-track-medium")).toContainText(
+    "Neon Groove",
+  );
+  await expect(page.getByTestId("mode-track-hard")).toContainText(
+    "Boss Overdrive",
+  );
+
+  await page.getByTestId("language-button").click();
+  await expect(page.getByTestId("language-menu")).toBeVisible();
+  await page.getByTestId("language-option-zh-TW").click();
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-TW");
+  await expect(page.getByTestId("mode-track-easy")).toContainText("月光草地");
+  await expect(page.getByTestId("mode-track-medium")).toContainText("霓虹律動");
+  await expect(page.getByTestId("mode-track-hard")).toContainText("魔王超載");
+  await expect(
+    page.getByRole("button", { name: "開始遊戲", exact: true }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-TW");
+  await expect(
+    page.getByRole("button", { name: "開始遊戲", exact: true }),
+  ).toBeVisible();
+
+  // Keyboard Space starts immediately even after changing language.
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("score")).toHaveText("00010");
+});
+
+test("neon lights emit from the snake onto surrounding grid tiles", async ({
+  page,
+}) => {
+  const canvas = page.locator("canvas");
+  await expect(canvas).toHaveAttribute("data-neon", "true");
+  const litNeighbors = await canvas.evaluate((el: HTMLCanvasElement) => {
+    const w = el.width;
+    const h = el.height;
+    const cw = w / 30;
+    const ch = h / 18;
+    const ctx = el.getContext("2d")!;
+    // Sample a dark tile far from the snake vs a tile immediately above the snake head (9, 8).
+    const far = ctx.getImageData(Math.round(cw * 26.5), Math.round(ch * 2.5), 1, 1).data;
+    const near = ctx.getImageData(Math.round(cw * 9.5), Math.round(ch * 8.3), 1, 1).data;
+    return {
+      farGreen: far[1],
+      nearGreen: near[1],
+    };
+  });
+  expect(litNeighbors.nearGreen).toBeGreaterThan(litNeighbors.farGreen + 12);
+});
+
+

@@ -436,3 +436,57 @@
 :root[data-theme="light"] .footer-firewall.firewall-restricted .icon {
   color: #8a6b1d;
 }
+:root[data-theme="light"] .language-button {
+  border-color: #cfd6ca;
+  background: #fffdfa;
+  color: #29392b;
+}
+:root[data-theme="light"] .language-button:hover,
+:root[data-theme="light"] .language-button.is-open {
+  border-color: #8fb076;
+  background: #eef4e9;
+  color: #1f2d1b;
+}
+:root[data-theme="light"] .language-button .icon {
+  color: #4b7d2c;
+}
+:root[data-theme="light"] .language-menu {
+  border-color: #b9c8b0;
+  background: #fdfcf8;
+  box-shadow: 0 12px 28px #26311f22;
+}
+:root[data-theme="light"] .language-option {
+  color: #2f3b2b;
+}
+:root[data-theme="light"] .language-option:hover {
+  background: #eff4ea;
+  color: #1c2618;
+}
+:root[data-theme="light"] .language-option.selected {
+  border-color: #88ae69;
+  background: #e9f3e1;
+  color: #244814;
+}
+:root[data-theme="light"] .language-option-code {
+  border-color: #d3dacd;
+  background: #f3f5ef;
+  color: #55634e;
+}
+:root[data-theme="light"] .language-option.selected .language-option-code {
+  border-color: #88ae69;
+  background: #dcecd0;
+  color: #244814;
+}
+:root[data-theme="light"] .mode-track-tag {
+  border-color: #d5ddd0;
+  background: #f5f7f1;
+  color: #5c6856;
+}
+:root[data-theme="light"] .mode-track-tag .icon {
+  color: #9b791e;
+}
+:root[data-theme="light"] .mode-option.selected .mode-track-tag {
+  border-color: #97bb79;
+  background: #e5f1db;
+  color: #2e591a;
+}

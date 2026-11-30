@@ -1,9 +1,11 @@
 import { Icon } from "./Icon";
-import { EGG_DETAILS, type ActiveEasterEgg } from "../game/easterEggs";
+import type { ActiveEasterEgg } from "../game/easterEggs";
+import { useI18n } from "../game/i18n";
 
 export function EasterEggToast({ egg }: { egg: ActiveEasterEgg | null }) {
+  const { t } = useI18n();
   if (!egg) return null;
-  const details = EGG_DETAILS[egg.kind];
+  const details = t.eggs.items[egg.kind];
   return (
     <div
       key={egg.id}
@@ -14,7 +16,7 @@ export function EasterEggToast({ egg }: { egg: ActiveEasterEgg | null }) {
     >
       <span className="egg-kicker">
         <Icon name="coin" size={13} />
-        Secret found
+        {t.eggs.secretFound}
       </span>
       <strong data-testid="easter-egg-title">{details.title}</strong>
       <p>{details.message}</p>
