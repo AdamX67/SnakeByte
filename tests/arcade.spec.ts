@@ -1366,16 +1366,17 @@ test("live chat sidebar collapses, validates a nickname, and gates sharing until
   await expect(dock).toBeVisible();
   await expect(dock).toHaveAttribute("data-configured", "false");
   await expect(page.getByTestId("chat-status")).toHaveText(/Not connected/);
-  await expect(page.getByTestId("chat-input")).toBeDisabled();
-  await expect(page.getByTestId("share-score")).toBeDisabled();
-  await expect(page.getByText("Chat isn't hooked up yet")).toBeVisible();
 
   // Collapsed by default; the toggle expands the panel and reports state.
   const toggle = page.getByTestId("chat-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("chat-log")).toBeHidden();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByTestId("chat-log")).toBeVisible();
+  await expect(page.getByText("Chat isn't hooked up yet")).toBeVisible();
+  await expect(page.getByTestId("chat-input")).toBeDisabled();
+  await expect(page.getByTestId("share-score")).toBeDisabled();
 
   // A nickname unlocks the identity row but never bypasses the disabled send.
   await page.getByTestId("chat-nickname").fill("Neo");
