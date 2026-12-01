@@ -20,6 +20,8 @@ const SNAKE_COLOR_KEY = "snakeColor";
 const RULES_KEY = "rules";
 const THEME_KEY = "theme";
 const LANGUAGE_KEY = "language";
+const CHAT_NICK_KEY = "chatNick";
+const CHAT_OPEN_KEY = "chatOpen";
 const LEGACY_NETWORK_KEYS = ["liveEntries", "liveProfile", "best"];
 export const MAX_SAVED_RUNS = 20;
 export const RESERVED_CLASSIC_SLOTS = 5;
@@ -95,6 +97,25 @@ export function saveLanguage(language: unknown): LanguageCode {
   const normalized = normalizeLanguage(language);
   saveSetting(LANGUAGE_KEY, normalized);
   return normalized;
+}
+
+/** Chat nickname is cosmetic and stored only in this browser. */
+export function readChatNickname(): string {
+  const saved = readSetting<unknown>(CHAT_NICK_KEY, "");
+  return typeof saved === "string" ? saved.slice(0, 16).replace(/\s+/g, " ").trim() : "";
+}
+
+export function saveChatNickname(nickname: string) {
+  saveSetting(CHAT_NICK_KEY, nickname.slice(0, 16).replace(/\s+/g, " ").trim());
+}
+
+/** Chat is collapsed by default on small screens; the choice persists. */
+export function readChatOpen(): boolean {
+  return readSetting<unknown>(CHAT_OPEN_KEY, false) === true;
+}
+
+export function saveChatOpen(open: boolean) {
+  saveSetting(CHAT_OPEN_KEY, open);
 }
 
 /** Remove network-era artifacts from older releases; never touch local scores. */

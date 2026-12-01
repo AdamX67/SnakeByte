@@ -180,8 +180,14 @@ test("the leaderboard is local-only with no live or network features", async ({
   const csp = await page
     .locator('meta[http-equiv="Content-Security-Policy"]')
     .getAttribute("content");
-  expect(csp).toContain("connect-src 'none'");
+  // Exactly one https live-chat origin may be reached; everything else is still
+  // denied by the application firewall and the Realtime Database rules.
+  expect(csp).toMatch(
+    /connect-src https:\/\/YOUR_PROJECT-default-rtdb\.firebaseio\.com(?:;|$)/,
+  );
   expect(csp).not.toContain("wss:");
+  expect(csp).not.toContain("http:");
+  expect(csp).not.toContain(" *");
   expect(csp).not.toContain("'unsafe-eval'");
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("base-uri 'none'");
@@ -1359,5 +1365,59 @@ test("WASD steers under CJK IME / non-QWERTY key events and resumes from blur pa
   await expect(page.locator(".game-screen")).toHaveClass(/phase-playing/);
 });
 
+test("live chat sidebar collapses, validates a nickname, and gates sharing until a run ends", async ({
+  page,
+}) => {
+  const dock = page.getByTestId("chat-dock");
+  await expect(dock).toBeVisible();
+  await expect(dock).toHaveAttribute("data-configured", "false");
+  await expect(page.getByTestId("chat-status")).toHaveText(/Not connected/);
 
+  // Collapsed by default; the toggle expands the panel and reports state.
+  const toggle = page.getByTestId("chat-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("chat-log")).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("chat-log")).toBeVisible();
+  await expect(page.getByText("Chat isn't hooked up yet")).toBeVisible();
+  await expect(page.getByTestId("chat-input")).toBeDisabled();
+  await expect(page.getByTestId("share-score")).toBeDisabled();
 
+  // A nickname unlocks the identity row but never bypasses the disabled send.
+  await page.getByTestId("chat-nickname").fill("Neo");
+  await page.getByTestId("chat-nickname").press("Enter");
+  await expect(page.getByTestId("chat-dock")).toContainText("Neo");
+  await expect(page.getByTestId("chat-input")).toBeDisabled();
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("bitarcade.snakebyte.v1.chatNick"),
+    ),
+  ).toBe('"Neo"');
+
+  // Collapsing returns focus to the cabinet so WASD keeps steering.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".game-screen")).toBeFocused();
+
+  await page.reload();
+  await expect(page.getByTestId("chat-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(page.getByTestId("chat-dock")).toContainText("Neo");
+});
+
+test("live chat loads without network traffic while unconfigured", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith("http://127.0.0.1:4173")) requests.push(url);
+  });
+  await page.getByTestId("chat-toggle").click();
+  await expect(page.getByTestId("chat-log")).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(requests).toEqual([]);
+});

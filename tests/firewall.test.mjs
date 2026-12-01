@@ -10,7 +10,7 @@ const bundled = buildSync({
   write: false,
 }).outputFiles[0].text;
 
-const { applyFirewallToEnvironment } = await import(
+const { applyFirewallToEnvironment, isAllowedChatRequest } = await import(
   `data:text/javascript;base64,${Buffer.from(bundled).toString("base64")}`
 );
 
@@ -158,5 +158,75 @@ test("firewall permits localhost HTTP development", () => {
   assert.equal(
     win.localStorage.getItem("bitarcade.snakebyte.v1.theme"),
     '"light"',
+  );
+});
+
+test("firewall allows only the live-chat origin, path, and verbs", () => {
+  const origin = "https://snakebyte-test-default-rtdb.firebaseio.com";
+  const good = [
+    { url: `${origin}/rooms/lobby/messages.json`, method: "GET" },
+    { url: `${origin}/rooms/lobby/messages.json`, method: "POST" },
+    { url: `${origin}/rooms/lobby/messages.json?print=silent`, method: "GET" },
+    { url: `${origin}/rooms/lobby/messages.json`, method: "PATCH" },
+  ];
+  for (const request of good)
+    assert.equal(isAllowedChatRequest(request, origin), true, JSON.stringify(request));
+
+  const denied = [
+    { url: `${origin}/rooms/lobby/messages.json`, method: "PUT" },
+    { url: `${origin}/rooms/lobby/messages.json`, method: "DELETE" },
+    { url: "https://evil.example/rooms/lobby/messages.json", method: "GET" },
+    { url: `${origin}/admin.json`, method: "GET" },
+    { url: `${origin}/rooms/lobby/messages`, method: "GET" },
+    { url: `${origin}/rooms/lobby/messages.json`, method: "OPTIONS" },
+    { url: "not a url", method: "GET" },
+    { url: 42, method: "GET" },
+    { url: `https://user:pw@snakebyte-test-default-rtdb.firebaseio.com/rooms/lobby/messages.json`, method: "GET" },
+  ];
+  for (const request of denied)
+    assert.equal(isAllowedChatRequest(request, origin), false, JSON.stringify(request));
+});
+
+test("firewall network guards stay closed for everything except chat requests", () => {
+  const origin = "https://snakebyte-test-default-rtdb.firebaseio.com";
+  const { env, win } = createMockEnv();
+  env.chatOrigin = origin;
+  let allowed = 0;
+  const originalFetch = (...args) => {
+    allowed += 1;
+    return Promise.resolve({ ok: true, args });
+  };
+  class OriginalEventSource {
+    constructor(url) {
+      this.url = url;
+    }
+    close() {}
+  }
+  win.fetch = originalFetch;
+  win.EventSource = OriginalEventSource;
+
+  applyFirewallToEnvironment(env, {
+    active: false,
+    mode: "off",
+    blocked: 0,
+    reason: "Not installed",
+    rules: [],
+  });
+
+  assert.equal(
+    win.fetch(`${origin}/rooms/lobby/messages.json`).then ? true : false,
+    true,
+  );
+  assert.equal(allowed, 1);
+  assert.throws(() => win.fetch("https://evil.example/x"), /Blocked by Snakebyte firewall: fetch/);
+  assert.throws(
+    () => win.fetch(`${origin}/rooms/lobby/messages.json`, { method: "DELETE" }),
+    /Blocked by Snakebyte firewall: fetch/,
+  );
+  const stream = new win.EventSource(`${origin}/rooms/lobby/messages.json`);
+  assert.equal(stream.url, `${origin}/rooms/lobby/messages.json`);
+  assert.throws(
+    () => new win.EventSource("https://evil.example/rooms/lobby/messages.json"),
+    /Blocked by Snakebyte firewall: EventSource/,
   );
 });

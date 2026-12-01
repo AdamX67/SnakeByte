@@ -73,7 +73,6 @@ if (html) {
     ["frame-src", "'none'"],
     ["child-src", "'none'"],
     ["worker-src", "'none'"],
-    ["connect-src", "'none'"],
     ["media-src", "'none'"],
     ["script-src-attr", "'none'"],
     ["style-src-attr", "'none'"],
@@ -85,8 +84,21 @@ if (html) {
       fail(`CSP ${key}`, `${key} must include ${value}`);
   }
   if (meta.includes("*")) fail("CSP wildcard", "wildcards are not permitted");
-  if (/connect-src[^;]*(https?:|wss:|ws:)/i.test(meta))
-    fail("CSP network access", "connect-src must remain 'none'");
+  // connect-src may name exactly one live-chat origin (the Firebase Realtime
+  // Database in src/game/firebaseConfig.ts) and nothing else.
+  const connect = (directives.get("connect-src") ?? []).filter(Boolean);
+  const chatHost = connect.filter((value) => /^https:\/\//i.test(value));
+  if (connect.length !== 1 || chatHost.length !== 1 || !connect[0].startsWith("https://")) {
+    fail(
+      "CSP network access",
+      "connect-src must name exactly one https live-chat origin",
+    );
+  }
+  if (chatHost.length === 1 && !/-default-rtdb\.firebaseio\.com$/.test(chatHost[0])) {
+    fail("CSP chat origin", "the only allowed origin must be a Firebase database URL");
+  }
+  if (/connect-src[^;]*(?:wss:|ws:|http:)/i.test(meta))
+    fail("CSP network access", "connect-src must be https-only");
   if (/script-src[^;]*https?:/i.test(meta))
     fail("CSP remote script", "script-src must not allow remote origins");
   if (!meta) fail("CSP meta tag", "CSP must be present in the built document");
@@ -233,7 +245,18 @@ const sourceFiles = readdirSync("src", { recursive: true })
 // firewall.ts is the single allowlisted policy guard: it wraps the very APIs
 // that the rest of the application is forbidden from touching.
 const sourceText = sourceFiles
-  .filter((name) => !name.endsWith("firewall.ts"))
+  .filter((name) => !name.endsWith("firewall.ts") && !name.endsWith("liveChat.ts"))
+  .map((name) => read(join("src", name)))
+  .join("\n");
+// liveChat.ts is the single audited transport module: it owns the Realtime
+// Database REST/SSE calls, so the generic network bans skip that one file.
+const nonChatSourceText = sourceFiles
+  .filter(
+    (name) =>
+      !name.endsWith("firewall.ts") &&
+      !name.endsWith("liveChat.ts") &&
+      !name.endsWith("firebaseConfig.ts"),
+  )
   .map((name) => read(join("src", name)))
   .join("\n");
 const nonStorageSourceText = sourceFiles
@@ -252,7 +275,7 @@ for (const [name, pattern, scoped] of [
   ["cookies", /document\.cookie/, sourceText],
   ["indexeddb", /indexedDB|IDBDatabase/, sourceText],
   ["websocket", /new WebSocket/, sourceText],
-  ["remote fetch", /\bfetch\s*\(/, sourceText],
+  ["remote fetch", /\bfetch\s*\(/, nonChatSourceText],
   ["beacon", /sendBeacon/, sourceText],
   ["HTML injection sink", /dangerouslySetInnerHTML|\.innerHTML\s*=/, sourceText],
   [
@@ -261,7 +284,7 @@ for (const [name, pattern, scoped] of [
     sourceText,
   ],
   ["cross-window messaging", /postMessage\s*\(/, sourceText],
-  ["remote origin", /https?:\/\/|wss?:\/\//, sourceText],
+  ["remote origin", /https?:\/\/|wss?:\/\//, nonChatSourceText],
   ["new tab", /target=["']_blank["']/, sourceText],
 ]) {
   if (pattern.test(scoped))

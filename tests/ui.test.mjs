@@ -22,6 +22,7 @@ buildSync({
       export { LanguageSelector } from "./src/components/LanguageSelector.tsx";
       export { LocalLeaderboardDialog } from "./src/components/LocalLeaderboardDialog.tsx";
       export { GameRulesDialog, canAutoCommit } from "./src/components/GameRulesDialog.tsx";
+      export { ChatPanel } from "./src/components/ChatPanel.tsx";
       export { I18nProvider } from "./src/game/i18n.ts";
       export { DEFAULT_GAME_RULES, normalizeGameRules } from "./src/game/rules.ts";
       export { prefersReducedMotion, subscribeReducedMotion } from "./src/game/motion.ts";
@@ -53,6 +54,7 @@ const {
   LanguageSelector,
   LocalLeaderboardDialog,
   GameRulesDialog,
+  ChatPanel,
   canAutoCommit,
   I18nProvider,
   DEFAULT_GAME_RULES,
@@ -295,3 +297,115 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
   assert.match(esRulesHtml, /Fiebre del oro/);
 });
 
+
+test("ChatPanel renders nickname entry, unconfigured notice, and share-score state", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(ChatPanel, {
+      collapsed: false,
+      onToggleCollapsed: () => {},
+      messages: [],
+      status: { state: "unconfigured" },
+      nickname: "",
+      onNickname: () => {},
+      share: null,
+      onShared: () => {},
+    }),
+  );
+
+  assert.match(html, /data-testid="chat-dock"/);
+  assert.match(html, /data-configured="false"/);
+  assert.match(html, /data-testid="chat-nickname"/);
+  assert.match(html, /data-testid="chat-input" disabled=""/);
+  assert.match(html, /data-testid="share-score"/);
+  assert.match(html, /class="chat-share" disabled=""/);
+  assert.match(html, /Chat isn&#x27;t hooked up yet/);
+  assert.match(html, /aria-live="polite"/);
+  assert.match(html, /role="log"/);
+  assert.match(html, /aria-expanded="true"/);
+  assert.doesNotMatch(html, /dangerouslySetInnerHTML/);
+});
+
+test("ChatPanel renders text and highlighted score cards for a live room", () => {
+  const now = Date.now();
+  const html = renderToStaticMarkup(
+    React.createElement(
+      I18nProvider,
+      { language: "zh-TW", onLanguageChange: () => {} },
+      React.createElement(ChatPanel, {
+        collapsed: false,
+        onToggleCollapsed: () => {},
+        messages: [
+          {
+            id: "-a",
+            kind: "text",
+            nick: "Neo",
+            text: "你好 & <b>再見</b>",
+            sentAt: now - 30_000,
+          },
+          {
+            id: "-b",
+            kind: "score",
+            nick: "Trinity",
+            text: "",
+            sentAt: now - 90_000,
+            card: {
+              score: 1230,
+              mode: "hard",
+              apples: 41,
+              snakeColor: "#f5d36b",
+              colorId: "gold",
+              colorName: "耀金",
+              customRules: true,
+            },
+          },
+        ],
+        status: { state: "live" },
+        nickname: "Neo",
+        onNickname: () => {},
+        share: {
+          score: 1230,
+          mode: "hard",
+          apples: 41,
+          snakeColor: "#f5d36b",
+          colorId: "gold",
+          colorName: "耀金",
+          customRules: true,
+        },
+        onShared: () => {},
+      }),
+    ),
+  );
+
+  // Text is escaped, never interpreted.
+  assert.match(html, /你好 &amp; &lt;b&gt;再見&lt;\/b&gt;/);
+  assert.doesNotMatch(html, /<b>再見/);
+  // Score card is highlighted with the player's snake color and localized copy.
+  assert.match(html, /data-testid="chat-score-card"/);
+  assert.match(html, /--card-color:#f5d36b/);
+  assert.match(html, /01230/);
+  assert.match(html, /分享了困難成績/);
+  assert.match(html, /自訂規則/);
+  assert.match(html, /41 顆蘋果/);
+  assert.match(html, /data-testid="chat-message"/);
+  assert.match(html, /data-state="live"/);
+  assert.match(html, /data-testid="chat-status"[^>]*>.*已連線</);
+});
+
+test("ChatPanel collapses to a summary row without hiding the toggle", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(ChatPanel, {
+      collapsed: true,
+      onToggleCollapsed: () => {},
+      messages: [],
+      status: { state: "connecting" },
+      nickname: "Neo",
+      onNickname: () => {},
+      share: null,
+      onShared: () => {},
+    }),
+  );
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /id="live-chat-panel"[^>]*hidden/);
+  assert.match(html, /aria-label="Expand live chat"/);
+  assert.match(html, /chat-collapsed/);
+});
