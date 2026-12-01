@@ -6,8 +6,13 @@
  * and a determined attacker who rewrites the bundle can remove it. The host
  * firewall / WAF configuration lives in `firewall/`.
  */
+import { LIVE_CHAT_ORIGIN } from "./firebaseConfig";
+
 const STORAGE_PREFIX = "bitarcade.snakebyte.v1.";
 const BLOCK_PREFIX = "Blocked by Snakebyte firewall";
+/** The single external origin live chat may reach, and only for its own paths. */
+const CHAT_ORIGIN = LIVE_CHAT_ORIGIN;
+const CHAT_PATH = "/rooms/";
 
 export type FirewallMode = "active" | "restricted" | "dev" | "off";
 
@@ -24,6 +29,8 @@ export type FirewallEnvironment = {
   win?: Window & typeof globalThis;
   nav?: Navigator;
   storageProto?: Storage;
+  /** Overrides the live-chat origin in tests; production always uses config. */
+  chatOrigin?: string;
 };
 
 const RULES = [
@@ -32,6 +39,7 @@ const RULES = [
   "frame-deny",
   "secure-origin",
   "storage-prefix",
+  "chat-origin-allow",
 ] as const;
 
 const status: FirewallStatus = {
@@ -117,6 +125,49 @@ function installStorageGuard(
   );
 }
 
+type ChatRequest = { url?: unknown; method?: unknown };
+
+/**
+ * Parses and authorizes one live-chat request. Allowed calls must target the
+ * configured database origin, stay inside the messages path, and use only the
+ * two verbs the chat protocol needs.
+ */
+export function isAllowedChatRequest(
+  input: ChatRequest,
+  origin: string = CHAT_ORIGIN,
+): boolean {
+  if (typeof input.url !== "string") return false;
+  const method =
+    typeof input.method === "string" ? input.method.toUpperCase() : "GET";
+  // `POST` appends a message, `PATCH` only ever deletes expired row keys.
+  if (method !== "GET" && method !== "POST" && method !== "PATCH") return false;
+  let url: URL;
+  try {
+    url = new URL(input.url, "https://placeholder.invalid");
+  } catch {
+    return false;
+  }
+  if (url.origin !== origin) return false;
+  if (!url.pathname.startsWith(CHAT_PATH)) return false;
+  if (url.username || url.password) return false;
+  return url.pathname.endsWith(".json");
+}
+
+function isChatEventSourceTarget(input: unknown, origin: string) {
+  if (typeof input !== "string") return false;
+  let url: URL;
+  try {
+    url = new URL(input, "https://placeholder.invalid");
+  } catch {
+    return false;
+  }
+  return (
+    url.origin === origin &&
+    url.pathname.startsWith(CHAT_PATH) &&
+    url.pathname.endsWith(".json")
+  );
+}
+
 function isCrossOriginFramed(win: Window): boolean {
   try {
     return win.top !== win.self;
@@ -176,8 +227,26 @@ export function applyFirewallToEnvironment(
   // when framed or served over an untrusted transport.
   const winRecord = win as unknown as Record<string, unknown>;
   const navRecord = nav as unknown as Record<string, unknown>;
+  const chatOrigin = env.chatOrigin ?? CHAT_ORIGIN;
+  const originalFetch =
+    typeof winRecord.fetch === "function"
+      ? (winRecord.fetch as typeof fetch).bind(win)
+      : undefined;
+  const originalEventSource =
+    typeof winRecord.EventSource === "function"
+      ? (winRecord.EventSource as typeof EventSource)
+      : undefined;
   let ok = true;
-  ok = guard(winRecord, "fetch", () => deny("fetch")) && ok;
+  ok =
+    guard(winRecord, "fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : "";
+      if (
+        originalFetch &&
+        isAllowedChatRequest({ url, method: init?.method }, chatOrigin)
+      )
+        return originalFetch(input, init);
+      deny("fetch");
+    }) && ok;
   ok =
     guard(winRecord, "XMLHttpRequest", function () {
       deny("XMLHttpRequest");
@@ -187,9 +256,18 @@ export function applyFirewallToEnvironment(
       deny("WebSocket");
     }) && ok;
   ok =
-    guard(winRecord, "EventSource", function () {
-      deny("EventSource");
-    }) && ok;
+    guard(
+      winRecord,
+      "EventSource",
+      originalEventSource
+        ? function (this: unknown, url: string) {
+            if (!isChatEventSourceTarget(url, chatOrigin)) deny("EventSource");
+            return new originalEventSource(url, { withCredentials: false });
+          }
+        : function () {
+            deny("EventSource");
+          },
+    ) && ok;
   ok = guard(navRecord, "sendBeacon", () => deny("sendBeacon")) && ok;
   ok = guard(winRecord, "open", () => deny("window.open")) && ok;
   ok = installStorageGuard(storageProto, deny, envViolation) && ok;

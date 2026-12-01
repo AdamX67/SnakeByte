@@ -26,7 +26,11 @@ export type IconName =
   | "touch"
   | "flag"
   | "palette"
-  | "globe";
+  | "globe"
+  | "chat"
+  | "send"
+  | "user"
+  | "lock";
 
 type IconProps = {
   name: IconName;
@@ -204,6 +208,25 @@ export function Icon({ name, size = 18, className = "" }: IconProps) {
       <>
         <circle cx="12" cy="12" r="9" />
         <path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.7 2.4 4.2 5.6 4.2 9s-1.5 6.6-4.2 9c-2.7-2.4-4.2-5.6-4.2-9S9.3 5.4 12 3z" />
+      </>
+    ),
+    chat: (
+      <>
+        <path d="M3 4h18v12H9l-6 5z" />
+        <path d="M7 9h10M7 12h6" />
+      </>
+    ),
+    send: <path d="M3 12 21 4l-6 17-3.5-7zM11.5 14 21 4" />,
+    user: (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+      </>
+    ),
+    lock: (
+      <>
+        <path d="M5 11h14v10H5z" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v3" />
       </>
     ),
   };

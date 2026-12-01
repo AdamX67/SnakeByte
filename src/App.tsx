@@ -22,11 +22,16 @@ import {
   I18nProvider,
   normalizeLanguage,
   TRANSLATIONS,
+  type ColorNameKey,
   type LanguageCode,
 } from "./game/i18n";
 import {
   clearScores,
   cleanupLegacyRemoteData,
+  readChatNickname,
+  readChatOpen,
+  saveChatNickname,
+  saveChatOpen,
   formatScore,
   newScoreEntry,
   readGameRules,
@@ -49,6 +54,7 @@ import { prefersReducedMotion } from "./game/motion";
 import { LocalLeaderboardDialog } from "./components/LocalLeaderboardDialog";
 import { GameRulesDialog } from "./components/GameRulesDialog";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { ChatPanel, type ShareTarget } from "./components/ChatPanel";
 import { EasterEggToast } from "./components/EasterEggToast";
 import {
   DEFAULT_SNAKE_COLOR,
@@ -68,7 +74,7 @@ import {
   type EggKind,
 } from "./game/easterEggs";
 import { getFirewallStatus } from "./game/firewall";
-import { normalizeGameRules, type GameRules } from "./game/rules";
+import { isCustomRules, normalizeGameRules, type GameRules } from "./game/rules";
 import {
   getIntegrityResult,
   recheckCodeIntegrity,
@@ -79,6 +85,9 @@ import {
   resolveDirectionKey,
   resolveHotkey,
 } from "./game/controls";
+import { normalizeNickname, selectChatWindow, type ChatMessage, type ScoreCard } from "./game/chat";
+import { watchChatRoom, type ChatStatus } from "./game/liveChat";
+import { isLiveChatConfigured } from "./game/firebaseConfig";
 
 type Dialog =
   | { type: "help" }
@@ -115,6 +124,13 @@ export default function App() {
   const [integrity, setIntegrity] =
     useState<IntegrityResult>(getIntegrityResult);
   const [egg, setEgg] = useState<ActiveEasterEgg | null>(null);
+  const [chatOpen, setChatOpen] = useState(readChatOpen);
+  const [chatNick, setChatNick] = useState(readChatNickname);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatStatus, setChatStatus] = useState<ChatStatus>(() =>
+    isLiveChatConfigured() ? { state: "connecting" } : { state: "unconfigured" },
+  );
+  const [chatShare, setChatShare] = useState<ShareTarget>(null);
   const konamiBuffer = useRef<string[]>([]);
   const wordBuffer = useRef<string[]>([]);
   const chromaIndex = useRef(0);
@@ -218,6 +234,47 @@ export default function App() {
   useEffect(() => {
     cleanupLegacyRemoteData();
   }, []);
+
+  useEffect(() => {
+    saveChatNickname(chatNick);
+  }, [chatNick]);
+
+  // The live chat stream is opened once and torn down on unmount. Messages are
+  // re-validated on every snapshot, so a hostile peer cannot inject markup.
+  useEffect(() => {
+    if (!isLiveChatConfigured()) {
+      setChatStatus({ state: "unconfigured" });
+      return;
+    }
+    const stop = watchChatRoom({
+      onStatus: (next) => setChatStatus(next),
+      onMessages: (next) => setChatMessages(selectChatWindow(next)),
+    });
+    return () => {
+      stop();
+      setChatStatus({ state: "connecting" });
+    };
+  }, []);
+
+  // Offer a share card as soon as a run is finished (and keep it current).
+  useEffect(() => {
+    if (view.phase !== "over" && view.phase !== "won") return;
+    if (view.score <= 0) {
+      setChatShare(null);
+      return;
+    }
+    const preset = SNAKE_COLOR_PRESETS.find((item) => item.hex === snakeColor);
+    const card: ScoreCard = {
+      score: view.score,
+      mode: view.mode,
+      apples: view.apples,
+      snakeColor,
+      colorId: preset?.id ?? "custom",
+      colorName: preset ? t.colors[preset.id as ColorNameKey] : t.colors.custom,
+      customRules: isCustomRules(rules),
+    };
+    setChatShare(card);
+  }, [view.phase, view.score, view.mode, view.apples, snakeColor, rules]);
 
   useEffect(() => {
     if (integrity.status !== "verified") return;
@@ -375,15 +432,24 @@ export default function App() {
     [],
   );
 
-  useEffect(() => {
+  const focusScreenIfIdle = useCallback(() => {
     if (
       !document.activeElement ||
       document.activeElement === document.body ||
       document.activeElement === document.documentElement
-    ) {
+    )
       focusScreen();
-    }
   }, [focusScreen]);
+
+  useEffect(() => {
+    focusScreenIfIdle();
+  }, [focusScreenIfIdle]);
+
+  // Collapsing the chat returns steering keys to the cabinet, not the input.
+  useEffect(() => {
+    saveChatOpen(chatOpen);
+    if (!chatOpen) focusScreen();
+  }, [chatOpen, focusScreen]);
 
   const changeLanguage = useCallback(
     (next: LanguageCode) => {
@@ -990,6 +1056,21 @@ export default function App() {
               </div>
             </div>
           )}
+
+          <ChatPanel
+            collapsed={!chatOpen}
+            onToggleCollapsed={() => {
+              audio.unlock();
+              audio.play("select");
+              setChatOpen((open) => !open);
+            }}
+            messages={chatMessages}
+            status={chatStatus}
+            nickname={chatNick}
+            onNickname={(value) => setChatNick(normalizeNickname(value))}
+            share={chatShare}
+            onShared={() => setChatShare(null)}
+          />
 
           <div className="arcade-layout">
             <section

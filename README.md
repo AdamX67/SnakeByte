@@ -69,6 +69,35 @@ Snakebyte generates its soundtrack locally with Web Audio: a multi-voice chiptun
 
 Selecting a difficulty mode plays that mode's signature musical preview flourish and restarts its multi-voice theme from bar 1; the title screen plays a warm cabinet mix, and music fades out on pause, game over, and victory. **Sound** and **Music** have separate on/off controls. No audio files or network requests are used.
 
+## Live chat
+
+A collapsible live chat dock sits above the cabinet. Players set a nickname
+(stored in this browser only), send messages, and hit **Share Score** after a
+run ends to post a highlighted score card showing the coins, difficulty,
+apples, custom-rule badge, and the snake color the run used. Messages and cards
+stream in live for every player in the room.
+
+The transport is Firebase Realtime Database over the documented REST + Server-Sent-Events
+endpoints, so no Firebase SDK ships and production dependencies stay limited to
+React. Configuration lives in **`src/game/firebaseConfig.ts`**: replace the
+`YOUR_…` placeholders with your project's values and the panel goes live. Until
+then it renders a "not configured" notice and makes no network requests.
+
+Security posture for the one networked feature:
+
+- the Content Security Policy allows exactly one `connect-src` origin — your
+  Realtime Database — in `index.html`, `public/_headers`, and `firewall/nginx.conf`;
+- the runtime application firewall only forwards `GET`/`POST` requests to that
+  origin under `/rooms/*/messages.json`; every other fetch, XHR, WebSocket, or
+  EventSource call is still denied before it leaves the browser;
+- every incoming row is re-validated (kind, nickname ≤ 16 chars, text ≤ 160
+  chars, bounded score card, 12-hour freshness) and React escapes it, so peers
+  cannot inject markup;
+- `firebase/database.rules.json` mirrors those limits server-side.
+
+Setup steps, rule deployment, and the honest limits of an unauthenticated
+public lobby are in **`firebase/README.md`**.
+
 ## Languages
 
 Switch between **English**, **繁體中文**, **日本語**, **한국어**, **Español**, **Français**, **Deutsch**, and **Português** at any time from the globe selector in the header. Every HUD label, mode soundtrack badge, manual, rulebook control, leaderboard filter, and Easter egg toast translates immediately and persists locally in the browser.
