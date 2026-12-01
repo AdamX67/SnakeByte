@@ -1204,6 +1204,8 @@
     transparent 42%,
     #ff5f4a55 100%
   );
+  /* Base opacity stays 0, so the tint never sticks around after the flash. */
+  opacity: 0;
   animation: hitVignette 0.34s ease-out;
 }
 

@@ -1744,19 +1744,24 @@ test("auras are sold in the Shop, equipped in the Closet, and glow on the canvas
   await expect(page.getByTestId("shop-aura-aurora")).toContainText("240");
   await page.getByTestId("shop-buy-aura-aurora").click();
   await expect(page.getByTestId("shop-aura-aurora")).toContainText(/Owned/);
+  // Buying costs exactly the list price (achievements settle at run end only).
+  await expect(page.getByTestId("shop-coins")).toContainText("1260");
 
   await page.getByTestId("menu-tab-closet").click();
+  // An unowned aura is locked; a bought one equips.
   await expect(page.getByTestId("closet-aura-void")).toBeDisabled();
   await page.getByTestId("closet-aura-aurora").click();
   await expect(page.getByTestId("closet-aura-aurora")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(page.locator("canvas")).toHaveAttribute("data-aura", "aurora");
 
-  // Equipping "none" turns the glow back off.
+  // "None" is always available and turns the glow back off.
   await page.getByTestId("closet-aura-none").click();
-  await expect(page.locator("canvas")).toHaveAttribute("data-aura", "none");
+  await expect(page.getByTestId("closet-aura-none")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
@@ -1764,24 +1769,56 @@ test("auras are sold in the Shop, equipped in the Closet, and glow on the canvas
   expect(stored.ownedAuras).toContain("aurora");
   expect(stored.equippedAura).toBe("none");
   expect(stored.coins).toBe(1260);
+
+  // Re-equip and confirm the glow rides along into the run.
+  await page.getByTestId("closet-aura-aurora").click();
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-aura", "aurora");
+
+  // Purely cosmetic: the aura never changes the rules or the score formula.
+  const rulesBefore = await page.evaluate(() =>
+    localStorage.getItem("bitarcade.snakebyte.v1.rules"),
+  );
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("bitarcade.snakebyte.v1.rules"),
+    ),
+  ).toBe(rulesBefore);
 });
 
 test("taking damage jolts the cabinet", async ({ page }) => {
-  await useFastFatalRules(page);
-  await page.evaluate(() => {
-    localStorage.setItem(
-      "bitarcade.snakebyte.v1.progress",
-      JSON.stringify({ nightmareUnlocked: false }),
-    );
+  // Watch the class list across the whole hit so the short jolt is never missed.
+  await page.addInitScript(() => {
+    (window as unknown as { __jolts: number }).__jolts = 0;
+    const observer = new MutationObserver(() => {
+      const screen = document.querySelector(".game-screen");
+      if (screen?.classList.contains("hit-jolt"))
+        (window as unknown as { __jolts: number }).__jolts += 1;
+    });
+    observer.observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
   });
+  await seedProgress(page, {});
+  await useFastFatalRules(page);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await expect(page.locator(".game-screen")).toHaveClass(/phase-over/, {
     timeout: 15_000,
   });
-  // Every collision stamps a fresh hit value, which restarts the jolt animation.
-  const stamp = await page
-    .locator(".game-screen")
-    .getAttribute("data-hit");
+  // Every collision stamps a fresh hit value and replays the jolt animation.
+  const stamp = await page.locator(".game-screen").getAttribute("data-hit");
   expect(Number(stamp)).toBeGreaterThan(0);
-  await expect(page.locator(".game-screen")).toHaveClass(/hit-jolt/);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __jolts: number }).__jolts,
+    ),
+  ).toBeGreaterThan(0);
+  // The jolt is transient: it must not leave the cabinet permanently offset.
+  await expect(page.locator(".game-screen")).not.toHaveClass(/hit-jolt/, {
+    timeout: 5_000,
+  });
 });

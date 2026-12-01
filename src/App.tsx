@@ -176,6 +176,14 @@ export default function App() {
   const lastBuildTap = useRef(0);
   const runGolden = useRef(0);
   const [hitStamp, setHitStamp] = useState(0);
+  const [hitJolt, setHitJolt] = useState(false);
+  const hitTimer = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      window.clearTimeout(hitTimer.current);
+    },
+    [],
+  );
   const screen = useRef<HTMLDivElement>(null);
   const cabinet = useRef<HTMLElement>(null);
   const dialogEl = useRef<HTMLDialogElement>(null);
@@ -390,7 +398,18 @@ export default function App() {
           triggerEgg("goldRush");
         }
       }
-      if (event === "wall") setHitStamp(Date.now());
+      if (event === "wall") {
+        // A unique stamp plus a brief flag: removing the class and re-adding it
+        // on the next frame restarts the jolt animation on every collision,
+        // not just the first one.
+        setHitStamp(Date.now());
+        setHitJolt(false);
+        window.clearTimeout(hitTimer.current);
+        hitTimer.current = window.setTimeout(() => {
+          setHitJolt(true);
+          hitTimer.current = window.setTimeout(() => setHitJolt(false), 360);
+        }, 16);
+      }
       if (
         (event === "eat" ||
           event === "gold" ||
@@ -1492,7 +1511,7 @@ export default function App() {
               <div className="screen-bezel">
                 <div
                   ref={screen}
-                  className={`game-screen phase-${view.phase} ${egg ? "egg-active" : ""} ${hitStamp ? "hit-jolt" : ""}`}
+                  className={`game-screen phase-${view.phase} ${egg ? "egg-active" : ""} ${hitJolt ? "hit-jolt" : ""}`}
                   data-hit={hitStamp}
                   tabIndex={0}
                   role="region"
