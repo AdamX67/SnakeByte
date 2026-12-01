@@ -51,9 +51,37 @@ npm run test:e2e
 
 The full threat model, deployment checklist, and honest residual risks are in `SECURITY.md`. A browser game cannot protect against a person editing their own local JavaScript or storage; because scores are private to their browser, this cannot affect anyone else.
 
+## Menu, levels, and currency
+
+The sidebar is a four-tab arcade menu: **Levels**, **Shop**, **Closet**, and **Settings**. The selected tab is remembered across reloads.
+
+- **Levels** shows the career bar (total XP, current level, progress to the next), the World 1/World 2 plaque, a ten-step milestone track, career stats, difficulty quick-switch, the local top five, and the live golden-apple counter. Every finished run pays XP and coins (harder modes pay more), and each level crossed adds a 25-coin bonus.
+- **World 2 — *Ultraviolet Depths*** opens the moment the career reaches **level 100**, with a full-screen cinematic, a panel banner, and a violet board treatment. The level track continues to 200.
+- **Shop** sells eight snake skins, four playfield backgrounds, three power-ups, and four glow **auras** for coins earned in play. Prices are catalog-owned; a purchase is rejected unless the player owns enough coins and does not already own the item.
+- **Closet** equips owned skins, backgrounds, auras, and up to two power-ups, and hosts the achievements list. Six of the shop items are locked until bought; locked cards are disabled with an explanatory label.
+- **Settings** holds difficulty, sound/music, theme, language, the rules dialog, the Nightmare Mode card, and a two-step "reset progress" that clears levels, coins, purchases, achievements, and the Nightmare secret.
+
+Power-ups only touch wall grace, starting length, and golden-apple cadence; leaderboard entries still record the base rule set, so a boosted run cannot forge an impossible score. All progression is stored under `bitarcade.snakebyte.v1.progress` and re-normalized on both read and write, so unknown ids, forged numbers, and duplicate entries are dropped rather than trusted.
+
+## Achievements
+
+Fourteen milestones pay a one-time coin reward each: apples eaten, runs finished, personal bests, levels reached, World 2 entry, golden apples, Nightmare survival and scoring, a victory, first purchases, and the full skin/background collection. Rewards settle when a run ends, and re-settling the same state pays nothing.
+
 ## Snake customization
 
-Choose one of eight arcade palettes or pick/type any `#RRGGBB` hex color directly in the **Snake color** panel (including contrast-protected rims for ultra-dark colors). The canvas derives outlines, highlights, shadows, alternating segments, head details, score floaters, and green particle flecks from that color, so the whole snake stays cohesive. Press **C** to cycle presets. The choice is saved privately in this browser and applies immediately without restarting a run.
+The **Closet** tab carries eight arcade palettes, a native color-well for any custom color (contrast-protected rims for ultra-dark colors), and the skin grid. The canvas derives outlines, highlights, shadows, alternating segments, face details, score floaters, and particle flecks from the chosen color, so the whole snake stays cohesive. There is deliberately **no readable hex code** in the interface: no hex readout and no hex text field. Press **C** to cycle presets. The choice is saved privately in this browser and applies immediately without restarting a run.
+
+The snake body keeps its original chunky pixel-segment rendering — identical geometry, outlines, highlights, speckles, and head — so the classic look is unchanged. Skins are colour families with their own style tag (cute, pixel, royal, shadow), and an equipped **aura** adds a soft additive glow around the head plus trailing wisps that follow the body. Auras are cosmetic only: they never change rules or scoring.
+
+## Nightmare Mode (secret)
+
+Nightmare Mode is not listed anywhere until it is found. Click the **build version stamp** in the footer **five times** (keyboard users can focus it and press Enter or Space). The fifth click unlocks the mode, switches the menu to Settings, and plays a fanfare. After that:
+
+- the board is pitch black and only tiles the snake has recently crossed light up, fading back to darkness after **one second**;
+- the snake moves roughly **2.8× faster** (the engine clamps the scaled tick so it never degenerates);
+- a violet HUD chip shows the mode is live, and the Settings card toggles it on/off.
+
+The unlock is one-way and persists; progress reset clears it again.
 
 ## Game rules
 
@@ -61,21 +89,24 @@ Open the rulebook with **G** or the **Rules** button. Grouped sliders and exact 
 
 ## Audio
 
-Snakebyte generates its soundtrack locally with Web Audio: a multi-voice chiptune synthesizer with dual-oscillator filtered leads, walking/funk/galloping basslines, counter-harmony, arpeggios, and mode-specific percussion grooves:
+Snakebyte generates its soundtrack and effects locally with Web Audio — no audio files and no network requests. A shared synth voice (`src/game/synth.ts`) runs detuned oscillator pairs through a lowpass ADSR with optional vibrato, feeding a procedural convolution room, and the whole score is glued together by a bus compressor so the mix stays clean. The arrangement uses dual-oscillator filtered leads, walking/funk/galloping basslines, counter-harmony, arpeggios, and mode-specific percussion grooves:
 
 - **Easy — *Meadow Walk*** (warm C-major / F-Lydian pastoral groove, triangle + sine shimmer)
 - **Medium — *Neon Groove*** (syncopated D-Dorian 16-bit synth-funk with resonant lowpass sawtooth pluck)
 - **Hard — *Boss Overdrive*** (dramatic E-harmonic-minor cyber boss theme with detuned lead and double-kick percussion)
 
-Selecting a difficulty mode plays that mode's signature musical preview flourish and restarts its multi-voice theme from bar 1; the title screen plays a warm cabinet mix, and music fades out on pause, game over, and victory. **Sound** and **Music** have separate on/off controls. No audio files or network requests are used.
+Selecting a difficulty mode plays that mode's signature musical preview flourish and restarts its multi-voice theme from bar 1; the title screen plays a warm cabinet mix, and music fades out on pause, game over, and victory. Interface effects (eat, golden apple, wall hit, game over, purchase chime, unlock fanfare, level-up) are built from the same voice and reverb send so they sit in the same space as the music. **Sound** and **Music** have separate on/off controls in the header and in Settings.
 
 ## Live chat
 
-A collapsible live chat dock sits above the cabinet. Players set a nickname
-(stored in this browser only), send messages, and hit **Share Score** after a
-run ends to post a highlighted score card showing the coins, difficulty,
-apples, custom-rule badge, and the snake color the run used. Messages and cards
-stream in live for every player in the room.
+A collapsible live chat dock sits above the cabinet, and it is deliberately
+minimal: one collapsed row (status + unread count), and one open panel with a
+nickname line, a compact one-line-per-message log, and a single compose row
+whose trophy button shares your last score. Players set a nickname (stored in
+this browser only), send messages, and share scores; a shared score appears as a
+small highlighted inline badge rather than a full card, and there is no separate
+header, footer, or privacy block to read through. Messages stream in live for
+every player in the room.
 
 The transport is Firebase Realtime Database over the documented REST + Server-Sent-Events
 endpoints, so no Firebase SDK ships and production dependencies stay limited to
@@ -104,7 +135,7 @@ Switch between **English**, **繁體中文**, **日本語**, **한국어**, **Es
 
 ## Easter eggs
 
-A few cabinet secrets are hidden in plain sight: a classic code, a secret word, a title ritual, a palette order, and a golden-apple streak. They unlock temporary pixel toasts, sound, screen pulses, and—when a run is active—particle bursts. Rainbow mode cycles the snake through the full palette without restarting the game.
+A few cabinet secrets are hidden in plain sight: a classic code, a secret word, a title ritual, a palette order, a golden-apple streak, and the build-stamp taps that open Nightmare Mode. They unlock temporary pixel toasts, sound, screen pulses, and—when a run is active—particle bursts. Rainbow mode cycles the snake through the full palette without restarting the game.
 
 ## Build integrity
 
@@ -121,6 +152,8 @@ The app reads the embedded seal and verifies it before it mounts. No account or 
 ## Implementation
 
 `src/App.tsx` owns the cabinet and its ready, playing, paused, game-over, and victory states. It stores up to 20 validated local run records, which feed the cabinet table, the full local leaderboard, and the personal-best display. `src/game/engine.ts` handles fixed-step simulation independently of rendering. `src/components/GameCanvas.tsx` interpolates sprite movement using `requestAnimationFrame`, caches the board background, and caps render resolution at 2x device density. React does not rerender for animation frames.
+
+Taking damage (wall or body) jolts the whole cabinet: a decaying camera shake with a slight roll on the canvas, a short red vignette, a harder shake when more fragments are lost, and a gentler rattle for bumps absorbed during grace. Reduced-motion preferences turn the jolt and vignette off.
 
 Swipes use native non-passive touch listeners for reliable mobile steering, while Pointer Events handle mouse and pen input. Rendering stops when paused or idle. Leaving the tab pauses the active run and suspends Web Audio playback. Reduced-motion preferences disable screen shake, particle rendering, and decorative animation. Native fullscreen includes an in-page fallback.
 

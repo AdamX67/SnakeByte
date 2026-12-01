@@ -79,7 +79,7 @@ test("ThemeToggle uses clean action semantics without contradictory aria-pressed
   assert.match(lightHtml, /Light mode/);
 });
 
-test("SidePanel renders roving radiogroup tabindex, dynamic goldenEvery pips, and clickable hex control", () => {
+test("SidePanel renders the four menu tabs, level progress, and no hex picker", () => {
   const customRules = normalizeGameRules({
     ...DEFAULT_GAME_RULES,
     goldenEvery: 7,
@@ -95,8 +95,50 @@ test("SidePanel renders roving radiogroup tabindex, dynamic goldenEvery pips, an
       rules: customRules,
     },
   ];
+  const progress = {
+    xp: 1250,
+    coins: 480,
+    stats: {
+      runs: 4,
+      apples: 22,
+      bestScore: 340,
+      goldenApples: 3,
+      nightmareRuns: 0,
+      bestNightmareScore: 0,
+      wins: 0,
+    },
+    ownedSkins: ["lime", "mint"],
+    ownedBackgrounds: ["forest"],
+    ownedPowerUps: [],
+    equippedSkin: "mint",
+    equippedBackground: "forest",
+    equippedPowerUps: [],
+    unlockedAchievements: ["firstBite"],
+    claimedRewards: [],
+    nightmareUnlocked: false,
+    nightmareEnabled: false,
+  };
+  const handlers = {
+    onMode: () => {},
+    onSnakeColor: () => {},
+    onEquipSkin: () => {},
+    onEquipBackground: () => {},
+    onTogglePowerUp: () => {},
+    onBuy: () => {},
+    onOpenScores: () => {},
+    onToggleNightmare: () => {},
+    onResetProgress: () => {},
+    onTheme: () => {},
+    onSound: () => {},
+    onMusic: () => {},
+    onLanguage: () => {},
+    onRules: () => {},
+  };
   const html = renderToStaticMarkup(
     React.createElement(SidePanel, {
+      tab: "levels",
+      onTab: () => {},
+      progress,
       mode: "medium",
       phase: "playing",
       apples: 6,
@@ -106,25 +148,49 @@ test("SidePanel renders roving radiogroup tabindex, dynamic goldenEvery pips, an
       rules: customRules,
       scores,
       latestId: "custom-1",
-      onMode: () => {},
-      onSnakeColor: () => {},
-      onOpenScores: () => {},
+      theme: "dark",
+      sound: true,
+      music: true,
+      handlers,
     }),
   );
 
-  // Roving tabindex: Medium is 0, Easy and Hard are -1
+  // Difficulty lives in Settings; render that tab for the roving tabindex.
+  const settingsHtml = renderToStaticMarkup(
+    React.createElement(SidePanel, {
+      tab: "settings",
+      onTab: () => {},
+      progress,
+      mode: "medium",
+      phase: "playing",
+      apples: 6,
+      length: 10,
+      pace: 9,
+      snakeColor: "#3366ff",
+      rules: customRules,
+      scores,
+      latestId: "custom-1",
+      theme: "dark",
+      sound: true,
+      music: true,
+      handlers,
+    }),
+  );
   assert.match(
-    html,
+    settingsHtml,
     /aria-checked="false"\s+tabindex="-1"[^>]*aria-label="Easy difficulty"/,
   );
   assert.match(
-    html,
+    settingsHtml,
     /aria-checked="true"\s+tabindex="0"[^>]*aria-label="Medium difficulty"/,
   );
   assert.match(
-    html,
+    settingsHtml,
     /aria-checked="false"\s+tabindex="-1"[^>]*aria-label="Hard difficulty"/,
   );
+  assert.match(settingsHtml, /data-testid="nightmare-card"/);
+  assert.match(settingsHtml, /Something is hiding in the build stamp/);
+  assert.match(settingsHtml, /data-testid="reset-progress"/);
 
   // Dynamic goldenEvery = 7 with 6 apples -> progress 6, "Next one"
   assert.match(html, /aria-valuemax="7"\s+aria-valuenow="6"/);
@@ -135,8 +201,51 @@ test("SidePanel renders roving radiogroup tabindex, dynamic goldenEvery pips, an
   ).length;
   assert.equal(pipCount, 7);
 
-  // Clickable hex badge with exact uppercase value + custom run marker
-  assert.match(html, /data-testid="snake-color-hex"[^>]*>#3366FF<\/button>/);
+  // The four navigation tabs are always present, Levels first.
+  for (const tab of ["levels", "shop", "closet", "settings"]) {
+    assert.match(html, new RegExp(`data-testid="menu-tab-${tab}"`));
+  }
+  assert.match(html, /role="tablist"/);
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 4);
+  assert.match(html, /aria-selected="true"[^>]*data-testid="menu-tab-levels"/);
+
+  // Level progress is derived from XP, and the hex display is gone for good.
+  assert.match(html, /data-testid="level-badge">Lv /);
+  assert.match(html, /data-testid="xp-track"/);
+  assert.doesNotMatch(html, /snake-color-hex/);
+  assert.doesNotMatch(html, /#3366FF/);
+  assert.doesNotMatch(html, /data-testid="snake-color-custom"/);
+  const closetHtml = renderToStaticMarkup(
+    React.createElement(SidePanel, {
+      tab: "closet",
+      onTab: () => {},
+      progress,
+      mode: "medium",
+      phase: "playing",
+      apples: 6,
+      length: 10,
+      pace: 9,
+      snakeColor: "#3366ff",
+      rules: customRules,
+      scores,
+      latestId: "custom-1",
+      theme: "dark",
+      sound: true,
+      music: true,
+      handlers,
+    }),
+  );
+  // The colour-well input survives, but no readable hex value is rendered.
+  assert.match(closetHtml, /data-testid="snake-color-custom"/);
+  assert.match(closetHtml, /type="color"/);
+  // No readable hex text: the only hex value left is the colour-well's own
+  // form value, never rendered as visible copy.
+  assert.doesNotMatch(closetHtml, />\s*#3366FF\s*</i);
+  assert.doesNotMatch(closetHtml, /snake-color-hex/);
+  assert.match(closetHtml, /aria-pressed="true"[^>]*data-testid="closet-skin-mint"/);
+  assert.match(closetHtml, /data-testid="closet-bg-midnight"/);
+  assert.match(closetHtml, /data-testid="achievement-count"/);
+  // Custom run marker survives on the leaderboard rows.
   assert.match(html, /Custom rules: 10\/35\/30 coins · golden every 7/);
 });
 
@@ -257,6 +366,31 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
         null,
         React.createElement(LanguageSelector, { onSelect: () => {} }),
         React.createElement(SidePanel, {
+          tab: "settings",
+          onTab: () => {},
+          progress: {
+            xp: 0,
+            coins: 60,
+            stats: {
+              runs: 0,
+              apples: 0,
+              bestScore: 0,
+              goldenApples: 0,
+              nightmareRuns: 0,
+              bestNightmareScore: 0,
+              wins: 0,
+            },
+            ownedSkins: ["lime"],
+            ownedBackgrounds: ["forest"],
+            ownedPowerUps: [],
+            equippedSkin: "lime",
+            equippedBackground: "forest",
+            equippedPowerUps: [],
+            unlockedAchievements: [],
+            claimedRewards: [],
+            nightmareUnlocked: false,
+            nightmareEnabled: false,
+          },
           mode: "hard",
           phase: "ready",
           apples: 0,
@@ -266,9 +400,25 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
           rules: DEFAULT_GAME_RULES,
           scores: [],
           latestId: null,
-          onMode: () => {},
-          onSnakeColor: () => {},
-          onOpenScores: () => {},
+          theme: "dark",
+          sound: true,
+          music: true,
+          handlers: {
+            onMode: () => {},
+            onSnakeColor: () => {},
+            onEquipSkin: () => {},
+            onEquipBackground: () => {},
+            onTogglePowerUp: () => {},
+            onBuy: () => {},
+            onOpenScores: () => {},
+            onToggleNightmare: () => {},
+            onResetProgress: () => {},
+            onTheme: () => {},
+            onSound: () => {},
+            onMusic: () => {},
+            onLanguage: () => {},
+            onRules: () => {},
+          },
         }),
       ),
     ),
@@ -279,7 +429,9 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
   assert.match(zhHtml, /data-testid="mode-track-easy"[^>]*>.*月光草地/);
   assert.match(zhHtml, /data-testid="mode-track-medium"[^>]*>.*霓虹律動/);
   assert.match(zhHtml, /data-testid="mode-track-hard"[^>]*>.*魔王超載/);
-  assert.match(zhHtml, /萊姆綠/);
+  // Chinese menu chrome replaces the old colour-name label.
+  assert.match(zhHtml, /關卡|商店|衣櫥|設定/);
+  assert.match(zhHtml, /夢魘模式|尚未發現/);
 
   const esRulesHtml = renderToStaticMarkup(
     React.createElement(
@@ -298,7 +450,7 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
 });
 
 
-test("ChatPanel renders nickname entry, unconfigured notice, and share-score state", () => {
+test("ChatPanel stays compact: nickname entry, unconfigured notice, share button", () => {
   const html = renderToStaticMarkup(
     React.createElement(ChatPanel, {
       collapsed: false,
@@ -317,7 +469,13 @@ test("ChatPanel renders nickname entry, unconfigured notice, and share-score sta
   assert.match(html, /data-testid="chat-nickname"/);
   assert.match(html, /data-testid="chat-input" disabled=""/);
   assert.match(html, /data-testid="share-score"/);
-  assert.match(html, /class="chat-share" disabled=""/);
+  // The share action is now an icon button inside the compose row.
+  assert.match(html, /class="chat-icon-button" disabled=""/);
+  assert.match(html, /aria-label="[^"]*"[^>]*data-testid="share-score"/);
+  // No bulky header/score-card/actions chrome remains.
+  assert.doesNotMatch(html, /chat-head/);
+  assert.doesNotMatch(html, /chat-actions/);
+  assert.doesNotMatch(html, /chat-privacy/);
   assert.match(html, /Chat isn&#x27;t hooked up yet/);
   assert.match(html, /aria-live="polite"/);
   assert.match(html, /role="log"/);
@@ -325,7 +483,7 @@ test("ChatPanel renders nickname entry, unconfigured notice, and share-score sta
   assert.doesNotMatch(html, /dangerouslySetInnerHTML/);
 });
 
-test("ChatPanel renders text and highlighted score cards for a live room", () => {
+test("ChatPanel renders escaped text and one-line score shares for a live room", () => {
   const now = Date.now();
   const html = renderToStaticMarkup(
     React.createElement(
@@ -379,13 +537,12 @@ test("ChatPanel renders text and highlighted score cards for a live room", () =>
   // Text is escaped, never interpreted.
   assert.match(html, /你好 &amp; &lt;b&gt;再見&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>再見/);
-  // Score card is highlighted with the player's snake color and localized copy.
+  // A shared score is a single compact line, not a full card.
   assert.match(html, /data-testid="chat-score-card"/);
-  assert.match(html, /--card-color:#f5d36b/);
   assert.match(html, /01230/);
-  assert.match(html, /分享了困難成績/);
-  assert.match(html, /自訂規則/);
-  assert.match(html, /41 顆蘋果/);
+  assert.match(html, /class="chat-line"/);
+  assert.doesNotMatch(html, /chat-score-value/);
+  assert.doesNotMatch(html, /chat-score-foot/);
   assert.match(html, /data-testid="chat-message"/);
   assert.match(html, /data-state="live"/);
   assert.match(html, /data-testid="chat-status"[^>]*>.*已連線</);

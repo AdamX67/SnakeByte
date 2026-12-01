@@ -1,0 +1,70 @@
+/**
+ * Playfield backgrounds. Each preset is a small palette the canvas renders
+ * procedurally, so no extra image files ship and every preset works at any
+ * resolution.
+ */
+import type { BackgroundId } from "./progress";
+
+export type BackgroundTheme = {
+  id: BackgroundId;
+  /** Base fill behind the tiles. */
+  base: string;
+  /** Alternating checkerboard tiles. */
+  tileA: string;
+  tileB: string;
+  /** Speckle colour scattered across some tiles. */
+  speckle: string;
+  /** Frame/corner ticks around the board edge. */
+  frame: string;
+  /** Tint used by the scanline overlay. */
+  scanTint: string;
+  /** Optional accent band drawn across the top of the field. */
+  glow: string;
+};
+
+export const BACKGROUND_THEMES: Record<BackgroundId, BackgroundTheme> = {
+  forest: {
+    id: "forest",
+    base: "#11151e",
+    tileA: "#171b26",
+    tileB: "#191e29",
+    speckle: "#303341",
+    frame: "#555665",
+    scanTint: "#070a13",
+    glow: "#b6ee77",
+  },
+  midnight: {
+    id: "midnight",
+    base: "#080b1a",
+    tileA: "#0c1226",
+    tileB: "#0f1730",
+    speckle: "#2b3a6b",
+    frame: "#4a5a8f",
+    scanTint: "#04060f",
+    glow: "#7aa2ff",
+  },
+  sunset: {
+    id: "sunset",
+    base: "#1a1017",
+    tileA: "#241521",
+    tileB: "#2b1a29",
+    speckle: "#6b3b4d",
+    frame: "#a4677b",
+    scanTint: "#160b12",
+    glow: "#ffa07a",
+  },
+  candy: {
+    id: "candy",
+    base: "#141a2a",
+    tileA: "#1a2135",
+    tileB: "#1e2740",
+    speckle: "#3f4d78",
+    frame: "#8291c9",
+    scanTint: "#0a0e1a",
+    glow: "#ffd1f0",
+  },
+};
+
+export function backgroundTheme(id: string): BackgroundTheme {
+  return BACKGROUND_THEMES[id as BackgroundId] ?? BACKGROUND_THEMES.forest;
+}

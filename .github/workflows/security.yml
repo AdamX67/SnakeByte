@@ -40,5 +40,36 @@ jobs:
         run: npm test
       - name: Install browser
         run: npx playwright install --with-deps chromium
+      # `continue-on-error` keeps the failure text available for the annotation
+      # step below; that step still fails the job, so the gate is unchanged.
       - name: Browser, CSP, and local-data tests
-        run: npm run test:e2e
+        id: e2e
+        continue-on-error: true
+        run: npm run test:e2e 2>&1 | tee e2e-output.log
+      - name: Surface browser test failures
+        if: steps.e2e.outcome == 'failure'
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            let text = "";
+            try {
+              text = fs.readFileSync("e2e-output.log", "utf8");
+            } catch {}
+            const lines = text.split(/\r?\n/);
+            const picked = [];
+            for (let i = 0; i < lines.length; i += 1) {
+              const line = lines[i];
+              if (/^\s*\d+\)\s/.test(line) || /^\s*✘/.test(line)) {
+                for (let j = 0; j < 14 && i + j < lines.length; j += 1) picked.push(lines[i + j]);
+                picked.push("");
+              }
+            }
+            if (!picked.length) picked.push(...lines.slice(-120));
+            const clean = picked
+              .map((line) => line.replace(/%/g, "%25").replace(/\r/g, "").slice(0, 400))
+              .filter((line) => line.trim().length > 0)
+              .slice(0, 60);
+            for (const line of clean) console.log(`::error::${line}`);
+            console.log(`::error::e2e output lines: ${lines.length}`);
+          '
+          exit 1

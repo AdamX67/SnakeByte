@@ -434,3 +434,112 @@ test("constructor and ready-phase setRules immediately reflect startingLength", 
   assert.equal(game.snake.length, 20);
   assert.equal(game.snapshot().length, 20);
 });
+
+test("speedScale shortens the tick for Nightmare Mode and clamps out-of-range values", () => {
+  const normal = new SnakeEngine("easy");
+  const nightmare = new SnakeEngine("easy");
+  const base = normal.interval;
+  assert.equal(normal.speedScale, 1);
+  assert.equal(nightmare.interval, base);
+
+  nightmare.setSpeedScale(2.8);
+  assert.equal(nightmare.speedScale, 2.8);
+  assert.ok(nightmare.interval < base);
+  // Never faster than the hard floor, no matter the multiplier.
+  nightmare.setSpeedScale(99);
+  assert.equal(nightmare.speedScale, 4);
+  assert.ok(nightmare.interval >= 24);
+  nightmare.setSpeedScale(0.1);
+  assert.equal(nightmare.speedScale, 1);
+  nightmare.setSpeedScale(Number.NaN);
+  assert.equal(nightmare.speedScale, 1);
+  assert.equal(nightmare.interval, base);
+
+  // The pace readout follows the scaled interval.
+  nightmare.setSpeedScale(2);
+  assert.equal(nightmare.pace, Math.round(1000 / nightmare.interval));
+});
+
+test("nightmare speed produces more board steps per second of real time", () => {
+  const count = (scale) => {
+    const game = new SnakeEngine("easy");
+    game.start();
+    game.speedScale = scale;
+    // Prevent starvation from ending the run early: keep feeding the snake.
+    let steps = 0;
+    const originalStep = game.step.bind(game);
+    game.step = () => {
+      steps++;
+      game.food = { x: game.snake[0].x, y: game.snake[0].y };
+      originalStep();
+    };
+    for (let i = 0; i < 60; i++) game.update(1000 / 60);
+    return steps;
+  };
+  const slow = count(1);
+  const fast = count(2.8);
+  assert.ok(fast > slow * 2, `expected ${fast} > ${slow * 2}`);
+});
+
+test("setSpeedScale keeps elapsed time inside the new interval", () => {
+  const game = new SnakeEngine("easy");
+  game.start();
+  game.elapsed = game.interval * 0.9;
+  game.setSpeedScale(2.8);
+  assert.ok(game.elapsed <= game.interval);
+});
+
+test("damage shakes the cabinet harder for costlier hits and on graced bumps", () => {
+  // A fatal-cost wall hit is a big jolt; a cheap one is smaller but visible.
+  const hit = (wallCost, wallGraceMs) => {
+    const game = new SnakeEngine("easy", { wallCost, wallGraceMs, minimumLength: 3 });
+    game.start();
+    game.speedScale = 1;
+    game.direction = "right";
+    // Drive the head into the right wall deterministically.
+    game.snake = [
+      { x: COLS - 1, y: 9 },
+      { x: COLS - 2, y: 9 },
+      { x: COLS - 3, y: 9 },
+      { x: COLS - 4, y: 9 },
+      { x: COLS - 5, y: 9 },
+      { x: COLS - 6, y: 9 },
+      { x: COLS - 7, y: 9 },
+    ];
+    game.previous = game.snake.map((p) => ({ ...p }));
+    game.food = { x: 2, y: 2 };
+    game.step();
+    return { shake: game.shake, flash: game.flash, grace: game.graceMs };
+  };
+
+  const small = hit(1, 5000);
+  const big = hit(4, 5000);
+  assert.ok(small.shake >= 5, "a hit always shakes");
+  assert.ok(big.shake > small.shake, "bigger fragment loss shakes harder");
+  assert.ok(big.shake <= 12);
+  assert.ok(small.flash > 0);
+
+  // A second bump during grace still jolts the cabinet.
+  const game = new SnakeEngine("easy", { wallCost: 1, wallGraceMs: 5000 });
+  game.start();
+  game.snake = [
+    { x: COLS - 1, y: 9 },
+    { x: COLS - 2, y: 9 },
+    { x: COLS - 3, y: 9 },
+    { x: COLS - 4, y: 9 },
+    { x: COLS - 5, y: 9 },
+    { x: COLS - 6, y: 9 },
+    { x: COLS - 7, y: 9 },
+  ];
+  game.previous = game.snake.map((p) => ({ ...p }));
+  game.food = { x: 2, y: 2 };
+  game.direction = "right";
+  game.step();
+  const firstGrace = game.graceMs;
+  game.shake = 0;
+  game.direction = "right";
+  game.step();
+  assert.equal(game.graceMs > 0, true);
+  assert.ok(game.shake >= 2, "graced bumps still rattle the cabinet");
+  assert.ok(firstGrace > 0);
+});
