@@ -1286,28 +1286,41 @@ test("language selector translates cabinet copy, mode soundtracks, and persists 
   await expect(page.getByTestId("score")).toHaveText("00010");
 });
 
-test("neon lights emit from the snake onto surrounding grid tiles", async ({
+test("the playfield stays flat pixel art with no glow cast onto nearby tiles", async ({
   page,
 }) => {
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await page.getByRole("button", { name: "Pause game" }).click();
   const canvas = page.locator("canvas");
-  await expect(canvas).toHaveAttribute("data-neon", "true");
-  const litNeighbors = await canvas.evaluate((el: HTMLCanvasElement) => {
-    const w = el.width;
-    const h = el.height;
-    const cw = w / 30;
-    const ch = h / 18;
+  await expect(canvas).not.toHaveAttribute("data-neon", "true");
+  const glow = await canvas.evaluate((el: HTMLCanvasElement) => {
     const ctx = el.getContext("2d")!;
-    // Sample a dark tile far from the snake vs a tile immediately above the snake body (7, 8).
-    const far = ctx.getImageData(Math.round(cw * 26.5), Math.round(ch * 2.5), 1, 1).data;
-    const near = ctx.getImageData(Math.round(cw * 7.5), Math.round(ch * 8.3), 1, 1).data;
+    const cw = el.width / 30;
+    const ch = el.height / 18;
+    const read = (col: number, row: number) =>
+      ctx.getImageData(
+        Math.round((col + 0.5) * cw),
+        Math.round((row + 0.5) * ch),
+        1,
+        1,
+      ).data;
+    // The opening snake occupies row 9, columns 3-9. Compare a dark tile just
+    // above the body with the same-parity tile far away in the corner.
+    const near = read(7, 7);
+    const far = read(27, 1);
     return {
-      farGreen: far[1],
-      nearGreen: near[1],
+      near: [near[0], near[1], near[2]],
+      far: [far[0], far[1], far[2]],
     };
   });
-  expect(litNeighbors.nearGreen).toBeGreaterThan(litNeighbors.farGreen + 8);
+  const [nearR, nearG, nearB] = glow.near;
+  const [farR, farG, farB] = glow.far;
+  // Both sample sites are dark checkerboard tiles, so without a glow cast they
+  // differ only by the two alternating tile tones (or not at all).
+  expect(Math.abs(nearG - farG)).toBeLessThanOrEqual(7);
+  expect(Math.abs(nearR - farR)).toBeLessThanOrEqual(7);
+  expect(Math.abs(nearB - farB)).toBeLessThanOrEqual(7);
+  expect(nearG).toBeLessThan(80);
 });
 
 test("WASD steers under CJK IME / non-QWERTY key events and resumes from blur pause", async ({
