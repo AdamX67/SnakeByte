@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
-import { useI18n, type ColorNameKey } from "../game/i18n";
-import type { Mode } from "../game/engine";
+import { useI18n } from "../game/i18n";
 import { formatScore } from "../game/storage";
 import {
   canSendNow,
@@ -24,6 +23,11 @@ const STATUS_COPY = {
   unconfigured: "statusUnconfigured",
 } as const;
 
+/**
+ * Live chat dock. Deliberately small: one collapsed row that shows status and
+ * unread count, and one open panel with a nickname line, the message log, and a
+ * single compose row whose second button shares your last score.
+ */
 export function ChatPanel({
   collapsed,
   onToggleCollapsed,
@@ -48,12 +52,11 @@ export function ChatPanel({
   const [editingNick, setEditingNick] = useState(!nickname);
   const [nickDraft, setNickDraft] = useState(nickname);
   const [notice, setNotice] = useState<
-    "rateLimited" | "sendFailed" | "nicknameInvalid" | null
+    "rateLimited" | "sendFailed" | "nicknameInvalid" | "sharedNotice" | null
   >(null);
-  const [now, setNow] = useState(() => Date.now());
   const [unread, setUnread] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
-  const lastSentAt = useRef<{ text: number; score: number }>({ text: 0, score: 0 });
+  const lastSentAt = useRef({ text: 0, score: 0 });
   const seenCount = useRef(messages.length);
   const pruned = useRef(false);
 
@@ -64,12 +67,7 @@ export function ChatPanel({
     if (nickname) setEditingNick(false);
   }, [nickname]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Auto-scroll when the panel is open; count unread rows while collapsed.
+  // Auto-scroll when open; count new rows while collapsed.
   useEffect(() => {
     if (collapsed) {
       setUnread(Math.max(0, messages.length - seenCount.current));
@@ -81,7 +79,7 @@ export function ChatPanel({
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, collapsed]);
 
-  // Opportunistically prune expired history once per session when connected.
+  // Expired history is pruned once per session while connected.
   useEffect(() => {
     if (pruned.current || status.state !== "live" || !messages.length) return;
     pruned.current = true;
@@ -145,25 +143,11 @@ export function ChatPanel({
       { kind: "score", nick: nickname, card: share },
       { now: stamp },
     );
-    if (result.ok) onShared();
-    else if (result.reason === "failed") setNotice("sendFailed");
+    if (result.ok) {
+      onShared();
+      setNotice("sharedNotice");
+    } else if (result.reason === "failed") setNotice("sendFailed");
   }, [share, nickname, onShared]);
-
-  const modeName = (mode: Mode) =>
-    ({ easy: t.modes.easy.label, medium: t.modes.medium.label, hard: t.modes.hard.label })[
-      mode
-    ];
-
-  const colorName = (id: string, fallback: string) =>
-    fallback || t.colors[(id in t.colors ? id : "custom") as ColorNameKey];
-
-  const timeLabel = (sentAt: number) => {
-    const minutes = Math.floor(Math.max(0, now - sentAt) / 60_000);
-    if (minutes < 1) return t.leaderboard.justNow;
-    if (minutes < 60) return t.leaderboard.minutesAgo(minutes);
-    const hours = Math.floor(minutes / 60);
-    return hours < 24 ? t.leaderboard.hoursAgo(hours) : t.leaderboard.daysAgo(Math.floor(hours / 24));
-  };
 
   return (
     <section
@@ -200,28 +184,25 @@ export function ChatPanel({
       </button>
 
       <div id="live-chat-panel" className="chat-body" hidden={collapsed}>
-        <header className="chat-head">
-          <div>
-            <h2>{t.chat.title}</h2>
-            <small>{t.chat.subtitle}</small>
-          </div>
+        <div className="chat-nick-row">
           {nickname && !editingNick ? (
-            <div className="chat-identity">
-              <span title={t.chat.nicknameLabel}>
+            <>
+              <span className="chat-me" title={t.chat.nicknameLabel}>
                 <Icon name="user" size={12} />
                 {nickname}
               </span>
               <button
                 type="button"
-                className="text-action"
+                className="chat-link"
+                data-testid="chat-nickname-change"
                 onClick={() => setEditingNick(true)}
               >
                 {t.chat.nicknameChange}
               </button>
-            </div>
+            </>
           ) : (
             <form
-              className="chat-nick"
+              className="chat-nick-form"
               onSubmit={(event) => {
                 event.preventDefault();
                 commitNickname();
@@ -232,7 +213,7 @@ export function ChatPanel({
               </label>
               <input
                 id="chat-nickname"
-                className="chat-input chat-nick-input"
+                className="chat-input"
                 type="text"
                 inputMode="text"
                 autoComplete="nickname"
@@ -250,13 +231,12 @@ export function ChatPanel({
               </button>
             </form>
           )}
-        </header>
+        </div>
 
         {!configured && (
           <div className="chat-empty chat-unconfigured" role="status">
             <strong>{t.chat.unconfiguredTitle}</strong>
             <p>{t.chat.unconfiguredBody}</p>
-            <code>firebaseConfig.databaseURL</code>
           </div>
         )}
 
@@ -271,59 +251,27 @@ export function ChatPanel({
         >
           {messages.length === 0 ? (
             <div className="chat-empty">
-              <Icon name="chat" size={20} />
-              <strong>{t.chat.emptyTitle}</strong>
-              <p>{t.chat.emptyBody}</p>
+              <Icon name="chat" size={18} />
+              <p>{t.chat.emptyTitle}</p>
             </div>
           ) : (
             messages.map((message) => (
-              <article
+              <div
                 key={message.id}
-                className={`chat-message chat-message-${message.kind}`}
+                className="chat-line"
                 data-testid="chat-message"
+                data-kind={message.kind}
               >
-                <div className="chat-message-meta">
-                  <span className="chat-nick">{message.nick}</span>
-                  <time dateTime={new Date(message.sentAt).toISOString()}>
-                    {timeLabel(message.sentAt)}
-                  </time>
-                </div>
+                <span className="chat-line-nick">{message.nick}</span>
                 {message.kind === "score" && message.card ? (
-                  <div
-                    className="chat-score-card"
-                    style={{ ["--card-color" as string]: message.card.snakeColor }}
-                    data-testid="chat-score-card"
-                  >
-                    <div className="chat-score-top">
-                      <span className="chat-score-label">
-                        <Icon name="trophy" size={12} />
-                        {t.chat.scoreCardLabel(modeName(message.card.mode))}
-                      </span>
-                      {message.card.customRules && (
-                        <span className="chat-score-custom">
-                          {t.chat.scoreCardCustom}
-                        </span>
-                      )}
-                    </div>
-                    <div className="chat-score-value">
-                      {formatScore(message.card.score)}
-                      <span>{t.chat.scoreCardCoins}</span>
-                    </div>
-                    <div className="chat-score-foot">
-                      <span
-                        className="chat-score-swatch"
-                        style={{ background: message.card.snakeColor }}
-                        aria-hidden="true"
-                      />
-                      <span>{colorName(message.card.colorId, message.card.colorName)}</span>
-                      <i />
-                      <span>{t.chat.scoreCardApples(message.card.apples)}</span>
-                    </div>
-                  </div>
+                  <span className="chat-line-score" data-testid="chat-score-card">
+                    <Icon name="trophy" size={10} />
+                    {formatScore(message.card.score)}
+                  </span>
                 ) : (
-                  <p className="chat-text">{message.text}</p>
+                  <span className="chat-line-text">{message.text}</span>
                 )}
-              </article>
+              </div>
             ))
           )}
         </div>
@@ -349,6 +297,17 @@ export function ChatPanel({
             }}
           />
           <button
+            type="button"
+            className="chat-icon-button"
+            onClick={() => void shareScore()}
+            disabled={!configured || !share}
+            aria-label={t.chat.shareScore}
+            title={share ? t.chat.shareScore : t.chat.shareScoreHint}
+            data-testid="share-score"
+          >
+            <Icon name="trophy" size={14} />
+          </button>
+          <button
             type="submit"
             className="chat-send"
             disabled={!configured || !draftText.trim()}
@@ -358,24 +317,6 @@ export function ChatPanel({
             <Icon name="send" size={14} />
           </button>
         </form>
-
-        <div className="chat-actions">
-          <button
-            type="button"
-            className="chat-share"
-            onClick={() => void shareScore()}
-            disabled={!configured || !share}
-            title={share ? t.chat.shareScore : t.chat.shareScoreHint}
-            data-testid="share-score"
-          >
-            <Icon name="trophy" size={13} />
-            {t.chat.shareScore}
-          </button>
-          <span className="chat-privacy">
-            <Icon name="lock" size={10} />
-            {t.chat.privacyNote}
-          </span>
-        </div>
 
         {notice && (
           <p className="chat-notice" role="alert" data-testid="chat-notice">

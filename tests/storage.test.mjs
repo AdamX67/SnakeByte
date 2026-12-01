@@ -42,7 +42,11 @@ const {
   cleanupLegacyRemoteData,
   newScoreEntry,
   normalizeScore,
+  readPanelTab,
+  readProgress,
   readScores,
+  savePanelTab,
+  saveProgress,
   readTheme,
   saveScores,
   saveTheme,
@@ -177,4 +181,70 @@ test("selectLeaderboardRuns preserves top Classic personal bests alongside high-
     "5 Classic personal bests must remain on the board even when custom scores are higher",
   );
   assert.equal(classicKept[0].score, 80);
+});
+
+test("progress persists through storage and rejects forged shapes", () => {
+  store.clear();
+  const base = readProgress();
+  assert.equal(base.xp, 0);
+  assert.deepEqual(base.ownedSkins, ["lime"]);
+  assert.equal(base.nightmareUnlocked, false);
+
+  const next = {
+    ...base,
+    xp: 5200,
+    coins: 320,
+    ownedSkins: ["lime", "gold"],
+    ownedBackgrounds: ["forest", "midnight"],
+    equippedSkin: "gold",
+    equippedBackground: "midnight",
+    nightmareUnlocked: true,
+    nightmareEnabled: true,
+  };
+  assert.equal(saveProgress(next), true);
+  const loaded = readProgress();
+  assert.equal(loaded.xp, 5200);
+  assert.equal(loaded.coins, 320);
+  assert.equal(loaded.equippedSkin, "gold");
+  assert.equal(loaded.equippedBackground, "midnight");
+  assert.equal(loaded.nightmareUnlocked, true);
+  assert.ok(
+    store.get("bitarcade.snakebyte.v1.progress").includes('"xp":5200'),
+    "progress is stored under the versioned key",
+  );
+
+  // Corrupt payloads fall back to a fresh career rather than throwing.
+  store.set("bitarcade.snakebyte.v1.progress", "{not JSON");
+  assert.equal(readProgress().xp, 0);
+  store.set(
+    "bitarcade.snakebyte.v1.progress",
+    JSON.stringify({ xp: -999, coins: "lots", equippedSkin: "hacker" }),
+  );
+  const forged = readProgress();
+  assert.equal(forged.xp, 0);
+  assert.equal(forged.coins, 0);
+  assert.equal(forged.equippedSkin, "lime");
+  store.delete("bitarcade.snakebyte.v1.progress");
+
+  // A saved payload is re-normalized on the way back out.
+  assert.equal(
+    saveProgress({ ...next, coins: -5, equippedSkin: "nope" }),
+    true,
+  );
+  assert.equal(readProgress().coins, 0);
+  assert.equal(readProgress().equippedSkin, "lime");
+});
+
+test("the active menu tab persists and invalid tabs fall back to Levels", () => {
+  store.clear();
+  assert.equal(readPanelTab(), "levels");
+  for (const tab of ["shop", "closet", "settings", "levels"]) {
+    savePanelTab(tab);
+    assert.equal(readPanelTab(), tab);
+  }
+  store.set("bitarcade.snakebyte.v1.panelTab", '"bogus"');
+  assert.equal(readPanelTab(), "levels");
+  store.set("bitarcade.snakebyte.v1.panelTab", "42");
+  assert.equal(readPanelTab(), "levels");
+  store.delete("bitarcade.snakebyte.v1.panelTab");
 });

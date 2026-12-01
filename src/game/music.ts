@@ -1,4 +1,5 @@
 import type { Mode, Phase } from "./engine";
+import { playVoice } from "./synth";
 
 type Note = string | null;
 
@@ -210,6 +211,8 @@ export class ArcadeMusic {
   private context: AudioContext | null = null;
   private gain: GainNode | null = null;
   private noise: AudioBuffer | null = null;
+  private reverb: ConvolverNode | null = null;
+  private master: DynamicsCompressorNode | null = null;
   private timer: number | null = null;
   private enabled = true;
   private mode: Mode = "easy";
@@ -224,7 +227,17 @@ export class ArcadeMusic {
     if (!this.gain) {
       this.gain = context.createGain();
       this.gain.gain.value = 0;
-      this.gain.connect(context.destination);
+      // A gentle bus compressor keeps the percussion from clipping the mix
+      // when the volume ramps up on level transitions.
+      this.master = context.createDynamicsCompressor();
+      this.master.threshold.value = -18;
+      this.master.knee.value = 22;
+      this.master.ratio.value = 3.2;
+      this.master.attack.value = 0.006;
+      this.master.release.value = 0.22;
+      this.gain.connect(this.master);
+      this.master.connect(context.destination);
+      this.reverb = this.buildReverb(context);
     }
     if (this.timer === null) {
       this.applyGain();
@@ -280,9 +293,38 @@ export class ArcadeMusic {
   dispose() {
     this.stop();
     this.gain?.disconnect();
+    this.reverb?.disconnect();
+    this.master?.disconnect();
     this.gain = null;
+    this.reverb = null;
+    this.master = null;
     this.context = null;
     this.noise = null;
+  }
+
+  /** Small procedural room so the soundtrack breathes without audio files. */
+  private buildReverb(context: AudioContext): ConvolverNode | null {
+    try {
+      const seconds = 1.5;
+      const length = Math.floor(context.sampleRate * seconds);
+      const impulse = context.createBuffer(2, length, context.sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const data = impulse.getChannelData(channel);
+        for (let i = 0; i < length; i++) {
+          const decay = Math.pow(1 - i / length, 2.2);
+          data[i] = (Math.random() * 2 - 1) * decay * 0.6;
+        }
+      }
+      const convolver = context.createConvolver();
+      convolver.buffer = impulse;
+      const wet = context.createGain();
+      wet.gain.value = 0.13;
+      convolver.connect(wet);
+      if (this.gain) wet.connect(this.gain);
+      return convolver;
+    } catch {
+      return null;
+    }
   }
 
   private applyGain() {
@@ -367,7 +409,7 @@ export class ArcadeMusic {
           : pattern.groove === "funk"
             ? duration * 0.76
             : duration * 0.84;
-      this.synthVoice(
+      this.voice(
         context,
         gain,
         at,
@@ -379,7 +421,7 @@ export class ArcadeMusic {
         pattern.groove === "funk" ? pattern.leadCutoffHz * 0.36 : undefined,
       );
       if (pattern.leadSubWave) {
-        this.synthVoice(
+        this.voice(
           context,
           gain,
           at,
@@ -402,7 +444,7 @@ export class ArcadeMusic {
           : pattern.groove === "funk"
             ? duration * 1.15
             : duration * 1.75;
-      this.synthVoice(
+      this.voice(
         context,
         gain,
         at,
@@ -415,7 +457,7 @@ export class ArcadeMusic {
     }
 
     if (harmony) {
-      this.synthVoice(
+      this.voice(
         context,
         gain,
         at,
@@ -429,7 +471,7 @@ export class ArcadeMusic {
 
     if (arp) {
       const arpOctave = pattern.groove === "meadow" ? 1 : 1;
-      this.synthVoice(
+      this.voice(
         context,
         gain,
         at,
@@ -442,6 +484,36 @@ export class ArcadeMusic {
     }
 
     this.schedulePercussion(context, gain, pattern.groove, index, at, isPlaying);
+  }
+
+  /**
+   * Thin adapter so the arrangement code reads like the score: every note goes
+   * through the shared voice, which adds detune, ADSR, and a touch of room.
+   */
+  private voice(
+    context: AudioContext,
+    _output: GainNode,
+    at: number,
+    duration: number,
+    frequency: number,
+    type: OscillatorType,
+    volume: number,
+    cutoffHz: number,
+    endCutoffHz?: number,
+    detuneCents = 0,
+  ) {
+    playVoice(context, {
+      dry: this.gain,
+      send: this.reverb,
+      frequency,
+      duration,
+      at: Math.max(0, at - context.currentTime),
+      type,
+      volume,
+      cutoffHz,
+      endCutoffHz,
+      detuneCents,
+    });
   }
 
   private schedulePercussion(
@@ -541,54 +613,6 @@ export class ArcadeMusic {
     oscillator.stop(at + 0.14);
     oscillator.onended = () => {
       oscillator.disconnect();
-      envelope.disconnect();
-    };
-  }
-
-  private synthVoice(
-    context: AudioContext,
-    output: GainNode,
-    at: number,
-    duration: number,
-    frequency: number,
-    type: OscillatorType,
-    volume: number,
-    cutoffHz: number,
-    endCutoffHz?: number,
-    detuneCents = 0,
-  ) {
-    if (!Number.isFinite(frequency) || frequency <= 0) return;
-    const oscillator = context.createOscillator();
-    const filter = context.createBiquadFilter();
-    const envelope = context.createGain();
-
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, at);
-    if (detuneCents !== 0) {
-      oscillator.detune.setValueAtTime(detuneCents, at);
-    }
-
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(cutoffHz, at);
-    if (endCutoffHz && endCutoffHz > 40) {
-      filter.frequency.exponentialRampToValueAtTime(
-        endCutoffHz,
-        at + Math.max(0.04, duration * 0.85),
-      );
-    }
-
-    envelope.gain.setValueAtTime(0.0001, at);
-    envelope.gain.exponentialRampToValueAtTime(volume, at + 0.008);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-
-    oscillator.connect(filter);
-    filter.connect(envelope);
-    envelope.connect(output);
-    oscillator.start(at);
-    oscillator.stop(at + duration + 0.02);
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      filter.disconnect();
       envelope.disconnect();
     };
   }

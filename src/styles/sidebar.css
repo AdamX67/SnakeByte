@@ -545,20 +545,6 @@
   color: #a8c58b;
 }
 
-.active-color-name {
-  margin-left: auto;
-  padding: 2px 5px;
-  border: 1px solid #45523e;
-  border-radius: 2px;
-  background: #283125;
-  color: #c2d9ab;
-  font-family: var(--mono);
-  font-size: 7px;
-  line-height: 1.2;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 
 .color-swatches {
   display: grid;
@@ -722,14 +708,6 @@
   white-space: nowrap;
 }
 
-.snake-color-hex {
-  margin-left: auto;
-  color: #d8e8c9;
-  font-family: var(--pixel);
-  font-size: 7px;
-  line-height: 1.4;
-  white-space: nowrap;
-}
 
 .color-reset {
   display: inline-flex;
@@ -752,14 +730,6 @@
   color: #d9e5d0;
 }
 
-.color-note {
-  margin: 7px 0 0;
-  color: #8e998e;
-  font-family: var(--mono);
-  font-size: 7px;
-  line-height: 1.5;
-  letter-spacing: 0.1px;
-}
 
 @media (max-width: 1190px) {.snake-color-section {
     padding: 12px 16px 11px;
@@ -772,11 +742,6 @@
 
   .snake-swatch {
     height: 24px;
-  }
-
-  .active-color-name,
-.snake-color-hex {
-    font-size: 6px;
   }
 
   .color-custom-row {
@@ -792,10 +757,6 @@
     font-size: 9px;
   }
 
-  .active-color-name {
-    font-size: 6px;
-    padding: 2px 4px;
-  }
 
   .color-swatches {
     gap: 3px;
@@ -843,17 +804,11 @@
     font-size: 8px;
   }
 
-  .snake-color-hex {
-    font-size: 7px;
-  }
 
   .color-reset {
     font-size: 7px;
   }
 
-  .color-note {
-    font-size: 7.5px;
-  }
 }
 
 @media (max-width: 500px) {.snake-color-section {
@@ -880,9 +835,6 @@
     font-size: 7px;
   }
 
-  .snake-color-hex {
-    font-size: 6.5px;
-  }
 
   .color-reset {
     gap: 3px;
@@ -890,9 +842,6 @@
     font-size: 6.5px;
   }
 
-  .color-note {
-    font-size: 7px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {.snake-swatch,
@@ -940,9 +889,6 @@
     margin-top: 7px;
   }
 
-  .color-note {
-    display: none;
-  }
 
   .local-board-section {
     padding-top: 16px;
@@ -989,35 +935,6 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-}
-.snake-color-hex-button {
-  padding: 2px 5px;
-  border: 1px solid transparent;
-  border-radius: 2px;
-  background: transparent;
-}
-.snake-color-hex-button:hover {
-  border-color: #6b885a;
-  background: #1f271c;
-  color: #eef8de;
-}
-.snake-color-hex-input {
-  margin-left: auto;
-  width: 68px;
-  height: 20px;
-  padding: 0 4px;
-  border: 1px solid #86ac6e;
-  border-radius: 2px;
-  background: #141815;
-  color: #eef8de;
-  font-family: var(--pixel);
-  font-size: 7px;
-  line-height: 1;
-  text-transform: uppercase;
-}
-.snake-color-hex-input:focus-visible {
-  outline: 2px solid var(--lime);
-  outline-offset: 1px;
 }
 .side-custom-dot {
   margin-left: 3px;

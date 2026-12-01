@@ -1,0 +1,616 @@
+/**
+ * Snakebyte progression: levels, worlds, coins, shop catalog, closet loadout,
+ * and achievements.
+ *
+ * Everything here is a pure function over plain data so the rules stay
+ * testable and the UI cannot drift from the persisted shape. Persistence lives
+ * in `storage.ts`; rendering lives in the menu views.
+ */
+import type { Mode } from "./engine";
+import { isCustomRules, type GameRules } from "./rules";
+
+/* ------------------------------------------------------------------ levels */
+
+export const LEVEL_CAP = 100;
+export const MAX_LEVEL = 200;
+/** World 2 opens as soon as the player completes level 100. */
+export const WORLD_TWO_LEVEL = LEVEL_CAP;
+
+/** XP needed to step from `level` to `level + 1`; gently accelerating. */
+export function xpForLevel(level: number): number {
+  const safe = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
+  if (safe >= MAX_LEVEL) return Number.POSITIVE_INFINITY;
+  return 240 + Math.round(safe * 26 + safe * safe * 0.9);
+}
+
+/** XP earned by one finished run. */
+export function runXp(score: number, apples: number, mode: Mode): number {
+  const safeScore = Math.max(0, Math.round(score));
+  const safeApples = Math.max(0, Math.round(apples));
+  const modeBonus = mode === "hard" ? 1.4 : mode === "medium" ? 1.15 : 1;
+  return Math.round((safeApples * 6 + safeScore * 0.06 + 12) * modeBonus);
+}
+
+/** Coins earned by one finished run (separate from the in-run "money" HUD). */
+export function runCoins(score: number, apples: number, mode: Mode): number {
+  const safeScore = Math.max(0, Math.round(score));
+  const safeApples = Math.max(0, Math.round(apples));
+  const modeBonus = mode === "hard" ? 2 : mode === "medium" ? 1.5 : 1;
+  return Math.max(1, Math.round((safeApples * 2 + safeScore * 0.04 + 4) * modeBonus));
+}
+
+export type LevelState = {
+  /** Total XP banked. */
+  xp: number;
+  level: number;
+  /** XP accumulated inside the current level. */
+  intoLevel: number;
+  /** XP required to leave the current level. */
+  required: number;
+  /** 0..1 fill for the level bar. */
+  progress: number;
+  world: 1 | 2;
+};
+
+/** Folds lifetime XP into a level, world, and progress bar. */
+export function levelState(totalXp: number): LevelState {
+  let xpLeft = Math.max(0, Math.floor(totalXp));
+  let level = 1;
+  while (level < MAX_LEVEL) {
+    const need = xpForLevel(level);
+    if (xpLeft < need) break;
+    xpLeft -= need;
+    level += 1;
+  }
+  const required = xpForLevel(level);
+  return {
+    xp: Math.max(0, Math.floor(totalXp)),
+    level,
+    intoLevel: xpLeft,
+    required: Number.isFinite(required) ? required : 0,
+    progress: Number.isFinite(required) ? Math.min(1, xpLeft / required) : 1,
+    world: level >= WORLD_TWO_LEVEL ? 2 : 1,
+  };
+}
+
+export function worldUnlocked(state: LevelState, world: 1 | 2): boolean {
+  return world === 1 || state.level >= WORLD_TWO_LEVEL;
+}
+
+/* ------------------------------------------------------------------ catalog */
+
+export type SkinStyle = "pixel" | "cute" | "royal" | "shadow";
+
+export type Skin = {
+  id: string;
+  price: number;
+  /** Base `#rrggbb`; the palette derives the rest. */
+  color: string;
+  style: SkinStyle;
+  /** Free and pre-owned. */
+  starter?: boolean;
+};
+
+/** Skins are the closet's cosmetic snake designs. */
+export const SKINS: readonly Skin[] = [
+  { id: "lime", price: 0, color: "#b7eb66", style: "cute", starter: true },
+  { id: "mint", price: 120, color: "#63e6be", style: "cute" },
+  { id: "cyan", price: 180, color: "#5ed5f5", style: "pixel" },
+  { id: "violet", price: 260, color: "#bd8cff", style: "cute" },
+  { id: "magenta", price: 320, color: "#f07ad9", style: "pixel" },
+  { id: "coral", price: 420, color: "#ff8f7a", style: "cute" },
+  { id: "gold", price: 640, color: "#f5d36b", style: "royal" },
+  { id: "midnight", price: 980, color: "#2f3f74", style: "shadow" },
+] as const;
+
+export type BackgroundId = "forest" | "midnight" | "sunset" | "candy";
+
+export type Background = {
+  id: BackgroundId;
+  price: number;
+  starter?: boolean;
+};
+
+export const BACKGROUNDS: readonly Background[] = [
+  { id: "forest", price: 0, starter: true },
+  { id: "midnight", price: 200 },
+  { id: "sunset", price: 360 },
+  { id: "candy", price: 520 },
+] as const;
+
+/**
+ * Auras are cosmetic glows painted around the snake while playing. Equipping
+ * one is purely visual: it never changes rules or scoring.
+ */
+export type AuraId = "none" | "aurora" | "ember" | "dream" | "void";
+
+export type Aura = {
+  id: AuraId;
+  price: number;
+  /** Two glow colours, inner then outer. */
+  colors: [string, string];
+  starter?: boolean;
+};
+
+export const AURAS: readonly Aura[] = [
+  { id: "none", price: 0, colors: ["transparent", "transparent"], starter: true },
+  { id: "aurora", price: 240, colors: ["#7cf0d0", "#4f8dff"] },
+  { id: "ember", price: 360, colors: ["#ffd27a", "#ff6a3d"] },
+  { id: "dream", price: 480, colors: ["#ffb3f0", "#a06cff"] },
+  { id: "void", price: 900, colors: ["#b18cff", "#3a1f6e"] },
+] as const;
+
+export function auraById(id: string): Aura | undefined {
+  return AURAS.find((aura) => aura.id === id);
+}
+
+export type PowerUpId = "extraGrace" | "headStart" | "goldenTouch";
+
+export type PowerUp = {
+  id: PowerUpId;
+  price: number;
+};
+
+/** Passive perks applied to a run while equipped in the closet. */
+export const POWER_UPS: readonly PowerUp[] = [
+  { id: "extraGrace", price: 150 },
+  { id: "headStart", price: 220 },
+  { id: "goldenTouch", price: 300 },
+] as const;
+
+export type ShopItemId = string;
+
+export function skinById(id: string): Skin | undefined {
+  return SKINS.find((skin) => skin.id === id);
+}
+
+export function backgroundById(id: string): Background | undefined {
+  return BACKGROUNDS.find((bg) => bg.id === id);
+}
+
+export function powerUpById(id: string): PowerUp | undefined {
+  return POWER_UPS.find((power) => power.id === id);
+}
+
+/** Resolves the equipped skin, falling back to the free starter design. */
+export function resolveSkin(id: string): Skin {
+  return skinById(id) ?? SKINS[0];
+}
+
+/* -------------------------------------------------------------- progression */
+
+export type Progress = {
+  xp: number;
+  coins: number;
+  /** Lifetime counters used by achievements. */
+  stats: {
+    runs: number;
+    apples: number;
+    bestScore: number;
+    goldenApples: number;
+    nightmareRuns: number;
+    bestNightmareScore: number;
+    wins: number;
+  };
+  ownedSkins: string[];
+  ownedBackgrounds: BackgroundId[];
+  ownedPowerUps: PowerUpId[];
+  ownedAuras: AuraId[];
+  equippedSkin: string;
+  equippedBackground: BackgroundId;
+  equippedAura: AuraId;
+  equippedPowerUps: PowerUpId[];
+  unlockedAchievements: string[];
+  claimedRewards: string[];
+  nightmareUnlocked: boolean;
+  nightmareEnabled: boolean;
+};
+
+export const MAX_EQUIPPED_POWER_UPS = 2;
+export const NIGHTMARE_UNLOCK_TAPS = 5;
+export const NIGHTMARE_SPEED_FACTOR = 2.8;
+
+export function defaultProgress(): Progress {
+  return {
+    xp: 0,
+    coins: 0,
+    stats: {
+      runs: 0,
+      apples: 0,
+      bestScore: 0,
+      goldenApples: 0,
+      nightmareRuns: 0,
+      bestNightmareScore: 0,
+      wins: 0,
+    },
+    ownedSkins: SKINS.filter((skin) => skin.starter).map((skin) => skin.id),
+    ownedBackgrounds: BACKGROUNDS.filter((bg) => bg.starter).map((bg) => bg.id),
+    ownedPowerUps: [],
+    ownedAuras: AURAS.filter((aura) => aura.starter).map((aura) => aura.id),
+    equippedSkin: SKINS[0].id,
+    equippedBackground: "forest",
+    equippedAura: "none",
+    equippedPowerUps: [],
+    unlockedAchievements: [],
+    claimedRewards: [],
+    nightmareUnlocked: false,
+    nightmareEnabled: false,
+  };
+}
+
+/**
+ * Coerces any persisted value into a valid Progress record. Unknown ids,
+ * duplicate entries, and out-of-range numbers are dropped rather than trusted.
+ */
+export function normalizeProgress(value: unknown): Progress {
+  const base = defaultProgress();
+  if (!value || typeof value !== "object") return base;
+  const raw = value as Record<string, unknown>;
+  const num = (input: unknown, min: number, max: number, fallback: number) => {
+    if (typeof input !== "number" || !Number.isFinite(input)) return fallback;
+    return Math.max(min, Math.min(max, Math.round(input)));
+  };
+  const rawStats = (raw.stats ?? {}) as Record<string, unknown>;
+  const ownedSkins = Array.isArray(raw.ownedSkins)
+    ? [...new Set(raw.ownedSkins.filter((id) => typeof id === "string" && skinById(id)))]
+    : [];
+  const ownedBackgrounds = Array.isArray(raw.ownedBackgrounds)
+    ? ([
+        ...new Set(
+          raw.ownedBackgrounds.filter(
+            (id) => typeof id === "string" && backgroundById(id),
+          ),
+        ),
+      ] as BackgroundId[])
+    : [];
+  const ownedPowerUps = Array.isArray(raw.ownedPowerUps)
+    ? ([
+        ...new Set(
+          raw.ownedPowerUps.filter(
+            (id) => typeof id === "string" && powerUpById(id),
+          ),
+        ),
+      ] as PowerUpId[])
+    : [];
+
+  const ownedAuras = Array.isArray(raw.ownedAuras)
+    ? ([
+        ...new Set(
+          raw.ownedAuras.filter((id) => typeof id === "string" && auraById(id)),
+        ),
+      ] as AuraId[])
+    : [];
+  for (const aura of AURAS)
+    if (aura.starter && !ownedAuras.includes(aura.id)) ownedAuras.push(aura.id);
+
+  for (const skin of SKINS) if (skin.starter && !ownedSkins.includes(skin.id)) ownedSkins.push(skin.id);
+  for (const bg of BACKGROUNDS)
+    if (bg.starter && !ownedBackgrounds.includes(bg.id)) ownedBackgrounds.push(bg.id);
+
+  const equippedSkin =
+    typeof raw.equippedSkin === "string" &&
+    ownedSkins.includes(raw.equippedSkin) &&
+    skinById(raw.equippedSkin)
+      ? raw.equippedSkin
+      : base.equippedSkin;
+  const equippedBackground =
+    typeof raw.equippedBackground === "string" &&
+    ownedBackgrounds.includes(raw.equippedBackground as BackgroundId) &&
+    backgroundById(raw.equippedBackground)
+      ? (raw.equippedBackground as BackgroundId)
+      : base.equippedBackground;
+  const equippedPowerUps = Array.isArray(raw.equippedPowerUps)
+    ? ([
+        ...new Set(
+          raw.equippedPowerUps.filter(
+            (id) =>
+              typeof id === "string" &&
+              powerUpById(id) &&
+              ownedPowerUps.includes(id as PowerUpId),
+          ),
+        ),
+      ].slice(0, MAX_EQUIPPED_POWER_UPS) as PowerUpId[])
+    : [];
+
+  return {
+    xp: num(raw.xp, 0, 50_000_000, 0),
+    coins: num(raw.coins, 0, 50_000_000, 0),
+    stats: {
+      runs: num(rawStats.runs, 0, 1_000_000, 0),
+      apples: num(rawStats.apples, 0, 50_000_000, 0),
+      bestScore: num(rawStats.bestScore, 0, 9_999_999, 0),
+      goldenApples: num(rawStats.goldenApples, 0, 50_000_000, 0),
+      nightmareRuns: num(rawStats.nightmareRuns, 0, 1_000_000, 0),
+      bestNightmareScore: num(rawStats.bestNightmareScore, 0, 9_999_999, 0),
+      wins: num(rawStats.wins, 0, 1_000_000, 0),
+    },
+    ownedSkins,
+    ownedBackgrounds,
+    ownedPowerUps,
+    ownedAuras,
+    equippedSkin,
+    equippedBackground,
+    equippedAura:
+      typeof raw.equippedAura === "string" &&
+      ownedAuras.includes(raw.equippedAura as AuraId)
+        ? (raw.equippedAura as AuraId)
+        : "none",
+    equippedPowerUps,
+    unlockedAchievements: Array.isArray(raw.unlockedAchievements)
+      ? [...new Set(raw.unlockedAchievements.filter((id) => typeof id === "string"))]
+      : [],
+    claimedRewards: Array.isArray(raw.claimedRewards)
+      ? [...new Set(raw.claimedRewards.filter((id) => typeof id === "string"))]
+      : [],
+    nightmareUnlocked: raw.nightmareUnlocked === true,
+    nightmareEnabled: raw.nightmareUnlocked === true && raw.nightmareEnabled === true,
+  };
+}
+
+export type RunResult = {
+  score: number;
+  apples: number;
+  mode: Mode;
+  goldenApples: number;
+  nightmare: boolean;
+  won: boolean;
+  rules: GameRules;
+};
+
+export type RunReward = {
+  xp: number;
+  coins: number;
+  levelBefore: LevelState;
+  levelAfter: LevelState;
+  /** Extra coins granted by levels crossed during this run. */
+  levelBonus: number;
+};
+
+/** Level-ups pay a coin bonus so progress always feels rewarding. */
+export function levelUpBonus(from: LevelState, to: LevelState): number {
+  return Math.max(0, to.level - from.level) * 25;
+}
+
+/** Applies one finished run to a progress record, returning the next record. */
+export function applyRun(progress: Progress, run: RunResult): { next: Progress; reward: RunReward } {
+  const levelBefore = levelState(progress.xp);
+  const gainedXp = runXp(run.score, run.apples, run.mode);
+  const gainedCoins = runCoins(run.score, run.apples, run.mode);
+  const nextXp = Math.min(50_000_000, progress.xp + gainedXp);
+  const levelAfter = levelState(nextXp);
+  const levelBonus = levelUpBonus(levelBefore, levelAfter);
+  const next: Progress = {
+    ...progress,
+    xp: nextXp,
+    coins: Math.min(50_000_000, progress.coins + gainedCoins + levelBonus),
+    stats: {
+      runs: progress.stats.runs + 1,
+      apples: progress.stats.apples + Math.max(0, Math.round(run.apples)),
+      bestScore: Math.max(progress.stats.bestScore, Math.round(run.score)),
+      goldenApples: progress.stats.goldenApples + Math.max(0, Math.round(run.goldenApples)),
+      nightmareRuns: progress.stats.nightmareRuns + (run.nightmare ? 1 : 0),
+      bestNightmareScore: run.nightmare
+        ? Math.max(progress.stats.bestNightmareScore, Math.round(run.score))
+        : progress.stats.bestNightmareScore,
+      wins: progress.stats.wins + (run.won ? 1 : 0),
+    },
+  };
+  return {
+    next,
+    reward: {
+      xp: gainedXp,
+      coins: gainedCoins + levelBonus,
+      levelBefore,
+      levelAfter,
+      levelBonus,
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ economy */
+
+export type PurchaseResult =
+  | { ok: true; next: Progress }
+  | { ok: false; reason: "unknown" | "owned" | "coins" };
+
+export type PurchaseKind = "skin" | "background" | "powerUp" | "aura";
+
+/** Buys a shop item and adds it to the closet inventory. */
+export function purchase(progress: Progress, kind: PurchaseKind, id: string): PurchaseResult {
+  const catalog =
+    kind === "skin"
+      ? SKINS.find((item) => item.id === id)
+      : kind === "background"
+        ? BACKGROUNDS.find((item) => item.id === id)
+        : kind === "aura"
+          ? AURAS.find((item) => item.id === id)
+          : POWER_UPS.find((item) => item.id === id);
+  if (!catalog) return { ok: false, reason: "unknown" };
+  const owned =
+    kind === "skin"
+      ? progress.ownedSkins.includes(id)
+      : kind === "background"
+        ? progress.ownedBackgrounds.includes(id as BackgroundId)
+        : kind === "aura"
+          ? (progress.ownedAuras ?? []).includes(id as AuraId)
+          : progress.ownedPowerUps.includes(id as PowerUpId);
+  if (owned) return { ok: false, reason: "owned" };
+  if (progress.coins < catalog.price) return { ok: false, reason: "coins" };
+  const next: Progress = {
+    ...progress,
+    coins: progress.coins - catalog.price,
+    ownedSkins: kind === "skin" ? [...progress.ownedSkins, id] : progress.ownedSkins,
+    ownedBackgrounds:
+      kind === "background"
+        ? [...progress.ownedBackgrounds, id as BackgroundId]
+        : progress.ownedBackgrounds,
+    ownedPowerUps:
+      kind === "powerUp"
+        ? [...progress.ownedPowerUps, id as PowerUpId]
+        : progress.ownedPowerUps,
+    ownedAuras:
+      kind === "aura"
+        ? [...(progress.ownedAuras ?? ["none"]), id as AuraId]
+        : (progress.ownedAuras ?? ["none"]),
+  };
+  return { ok: true, next };
+}
+
+export function equipSkin(progress: Progress, id: string): Progress {
+  if (!progress.ownedSkins.includes(id)) return progress;
+  return { ...progress, equippedSkin: id };
+}
+
+export function equipAura(progress: Progress, id: AuraId): Progress {
+  if (!(progress.ownedAuras ?? ["none"]).includes(id)) return progress;
+  return { ...progress, equippedAura: id };
+}
+
+export function equipBackground(progress: Progress, id: BackgroundId): Progress {
+  if (!progress.ownedBackgrounds.includes(id)) return progress;
+  return { ...progress, equippedBackground: id };
+}
+
+/** Toggles one perk, respecting the owned inventory and the slot limit. */
+export function togglePowerUp(progress: Progress, id: PowerUpId): Progress {
+  if (!progress.ownedPowerUps.includes(id)) return progress;
+  const equipped = progress.equippedPowerUps.includes(id)
+    ? progress.equippedPowerUps.filter((item) => item !== id)
+    : progress.equippedPowerUps.length >= MAX_EQUIPPED_POWER_UPS
+      ? [...progress.equippedPowerUps.slice(1), id]
+      : [...progress.equippedPowerUps, id];
+  return { ...progress, equippedPowerUps: equipped };
+}
+
+/**
+ * Applies equipped perks to the player's rule set. The result still goes
+ * through `normalizeGameRules`, and saved leaderboard entries keep the base
+ * rules so perks cannot forge an impossible score.
+ */
+export function applyLoadout(rules: GameRules, powerUps: readonly PowerUpId[]): GameRules {
+  const next: GameRules = { ...rules };
+  if (powerUps.includes("extraGrace")) next.wallGraceMs = Math.min(5_000, next.wallGraceMs + 600);
+  if (powerUps.includes("headStart"))
+    next.startingLength = Math.min(next.maxLength, next.startingLength + 2);
+  if (powerUps.includes("goldenTouch")) next.goldenEvery = Math.max(2, next.goldenEvery - 1);
+  return next;
+}
+
+/* ------------------------------------------------------------- achievements */
+
+export type AchievementId =
+  | "firstBite"
+  | "appleTen"
+  | "appleHundred"
+  | "runFive"
+  | "scoreThousand"
+  | "levelTen"
+  | "levelFifty"
+  | "worldTwo"
+  | "goldenTen"
+  | "nightmareFirst"
+  | "nightmareAce"
+  | "victory"
+  | "shopper"
+  | "glowUp"
+  | "collector";
+
+export type Achievement = {
+  id: AchievementId;
+  reward: number;
+  /** Returns true when the milestone has been met. */
+  test: (progress: Progress) => boolean;
+};
+
+export const ACHIEVEMENTS: readonly Achievement[] = [
+  { id: "firstBite", reward: 20, test: (p) => p.stats.apples >= 1 },
+  { id: "appleTen", reward: 40, test: (p) => p.stats.apples >= 10 },
+  { id: "appleHundred", reward: 120, test: (p) => p.stats.apples >= 100 },
+  { id: "runFive", reward: 60, test: (p) => p.stats.runs >= 5 },
+  { id: "scoreThousand", reward: 150, test: (p) => p.stats.bestScore >= 1_000 },
+  { id: "levelTen", reward: 100, test: (p) => levelState(p.xp).level >= 10 },
+  { id: "levelFifty", reward: 300, test: (p) => levelState(p.xp).level >= 50 },
+  { id: "worldTwo", reward: 800, test: (p) => levelState(p.xp).level >= WORLD_TWO_LEVEL },
+  { id: "goldenTen", reward: 120, test: (p) => p.stats.goldenApples >= 10 },
+  { id: "nightmareFirst", reward: 200, test: (p) => p.stats.nightmareRuns >= 1 },
+  { id: "nightmareAce", reward: 500, test: (p) => p.stats.bestNightmareScore >= 500 },
+  { id: "victory", reward: 250, test: (p) => p.stats.wins >= 1 },
+  {
+    id: "shopper",
+    reward: 80,
+    test: (p) =>
+      p.ownedSkins.length +
+        p.ownedBackgrounds.length +
+        p.ownedPowerUps.length +
+        Math.max(0, (p.ownedAuras ?? []).length - 1) >=
+      3,
+  },
+  { id: "glowUp", reward: 260, test: (p) => (p.ownedAuras ?? []).length >= 3 },
+  {
+    id: "collector",
+    reward: 600,
+    test: (p) =>
+      SKINS.every((skin) => p.ownedSkins.includes(skin.id)) &&
+      BACKGROUNDS.every((bg) => p.ownedBackgrounds.includes(bg.id)),
+  },
+] as const;
+
+export function achievementById(id: string): Achievement | undefined {
+  return ACHIEVEMENTS.find((item) => item.id === id);
+}
+
+/** Marks every newly satisfied achievement and pays its reward exactly once. */
+export function settleAchievements(progress: Progress): {
+  next: Progress;
+  unlocked: Achievement[];
+  reward: number;
+} {
+  const unlocked = ACHIEVEMENTS.filter(
+    (item) =>
+      !progress.unlockedAchievements.includes(item.id) && item.test(progress),
+  );
+  if (!unlocked.length) return { next: progress, unlocked: [], reward: 0 };
+  const reward = unlocked.reduce((sum, item) => sum + item.reward, 0);
+  return {
+    next: {
+      ...progress,
+      coins: Math.min(50_000_000, progress.coins + reward),
+      unlockedAchievements: [
+        ...progress.unlockedAchievements,
+        ...unlocked.map((item) => item.id),
+      ],
+    },
+    unlocked,
+    reward,
+  };
+}
+
+/* ---------------------------------------------------------------- nightmare */
+
+/** Five taps on the build stamp unlock the secret mode. */
+export function registerNightmareTap(progress: Progress, taps: number): {
+  progress: Progress;
+  unlockedNow: boolean;
+} {
+  if (progress.nightmareUnlocked) return { progress, unlockedNow: false };
+  if (taps < NIGHTMARE_UNLOCK_TAPS) return { progress, unlockedNow: false };
+  return {
+    progress: { ...progress, nightmareUnlocked: true, nightmareEnabled: true },
+    unlockedNow: true,
+  };
+}
+
+export function setNightmareEnabled(progress: Progress, enabled: boolean): Progress {
+  if (!progress.nightmareUnlocked) return progress;
+  return { ...progress, nightmareEnabled: enabled };
+}
+
+/** Shortens the engine tick while Nightmare Mode is active. */
+export function nightmareInterval(intervalMs: number): number {
+  return Math.max(22, Math.round(intervalMs / NIGHTMARE_SPEED_FACTOR));
+}
+
+/** Custom-rule runs are tracked so shared leaderboard cards stay honest. */
+export function rulesSnapshot(rules: GameRules) {
+  return { custom: isCustomRules(rules), rules };
+}

@@ -119,12 +119,27 @@ export class SnakeEngine {
     this.resetBoard();
   }
 
+  /**
+   * Multiplier applied on top of the rule-set speed. Nightmare Mode sets a
+   * large factor; everything else leaves it at 1.
+   */
+  speedScale = 1;
+
   get interval() {
     // Speed and its ramp are entirely controlled by the active rule set.
     const base = modeSpeed(this.rules, this.mode);
     const ramp =
       Math.floor(this.apples / 4) * (this.rules.speedRampPercent / 100);
-    return Math.max(28, base * Math.max(0.35, 1 - ramp));
+    const scaled = (base * Math.max(0.35, 1 - ramp)) / this.speedScale;
+    return Math.max(24, scaled);
+  }
+
+  /** Nightmare Mode halves the tick; normal play passes 1. */
+  setSpeedScale(scale: number) {
+    const next = Number.isFinite(scale) ? Math.min(4, Math.max(1, scale)) : 1;
+    if (next === this.speedScale) return;
+    this.speedScale = next;
+    this.elapsed = Math.min(this.elapsed, this.interval);
   }
 
   get pace() {
@@ -317,6 +332,10 @@ export class SnakeEngine {
         return;
       }
       this.previous = this.snake.map((p) => ({ ...p }));
+      // A graced bump still rattles the cabinet, just more gently.
+      this.shake = Math.max(this.shake, 2.4);
+      this.flash = Math.max(this.flash, 0.09);
+      this.onEvent("wall");
       return;
     }
     const remaining = this.snake.length - this.rules.wallCost;
@@ -334,8 +353,9 @@ export class SnakeEngine {
     this.previous = this.snake.map((p) => ({ ...p }));
     this.wallHits += 1;
     this.graceMs = this.rules.wallGraceMs;
-    this.shake = 5;
-    this.flash = 0.18;
+    // Harder hit = harder shake, scaled by the fragments actually lost.
+    this.shake = Math.min(12, 5 + this.rules.wallCost * 0.8);
+    this.flash = 0.22;
     this.burst(head, ["#f5d36b", "#ff9a41", "#b6ee77", "#ff7867"], 26, 5.8);
     this.onEvent("wall");
   }

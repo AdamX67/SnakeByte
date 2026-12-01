@@ -7,7 +7,7 @@ import {
 } from "react";
 import { Icon } from "./components/Icon";
 import { GameCanvas } from "./components/GameCanvas";
-import { SidePanel } from "./components/SidePanel";
+import { SidePanel, type MenuHandlers } from "./components/SidePanel";
 import { LanguageSelector } from "./components/LanguageSelector";
 import {
   COLS,
@@ -39,8 +39,12 @@ import {
   readMode,
   readScores,
   readSetting,
+  readPanelTab,
+  readProgress,
   readSnakeColor,
   readTheme,
+  savePanelTab,
+  saveProgress,
   saveGameRules,
   saveLanguage,
   saveScores,
@@ -49,6 +53,7 @@ import {
   saveTheme,
   selectLeaderboardRuns,
   type HighScore,
+  type PanelTab,
 } from "./game/storage";
 import { prefersReducedMotion } from "./game/motion";
 import { LocalLeaderboardDialog } from "./components/LocalLeaderboardDialog";
@@ -88,6 +93,28 @@ import {
 import { normalizeNickname, selectChatWindow, type ChatMessage, type ScoreCard } from "./game/chat";
 import { watchChatRoom, type ChatStatus } from "./game/liveChat";
 import { isLiveChatConfigured } from "./game/firebaseConfig";
+import {
+  NIGHTMARE_UNLOCK_TAPS,
+  applyLoadout,
+  applyRun,
+  defaultProgress,
+  equipAura,
+  equipBackground,
+  equipSkin,
+  levelState,
+  purchase,
+  resolveSkin,
+  registerNightmareTap,
+  setNightmareEnabled,
+  settleAchievements,
+  togglePowerUp,
+  NIGHTMARE_SPEED_FACTOR,
+  type AuraId,
+  type PurchaseKind,
+  WORLD_TWO_LEVEL,
+  type BackgroundId,
+  type PowerUpId,
+} from "./game/progress";
 
 type Dialog =
   | { type: "help" }
@@ -131,6 +158,13 @@ export default function App() {
     isLiveChatConfigured() ? { state: "connecting" } : { state: "unconfigured" },
   );
   const [chatShare, setChatShare] = useState<ShareTarget>(null);
+  const [progress, setProgress] = useState(readProgress);
+  const progressRef = useRef(progress);
+  const [tab, setTab] = useState<PanelTab>(readPanelTab);
+  const [menuNotice, setMenuNotice] = useState<string | null>(null);
+  const [worldTwoCelebration, setWorldTwoCelebration] = useState(false);
+  const nightmareActiveRef = useRef(false);
+  const finishRunProgressRef = useRef(() => {});
   const konamiBuffer = useRef<string[]>([]);
   const wordBuffer = useRef<string[]>([]);
   const chromaIndex = useRef(0);
@@ -138,6 +172,10 @@ export default function App() {
   const goldRushAwarded = useRef(false);
   const titleTaps = useRef(0);
   const lastTitleTap = useRef(0);
+  const buildTaps = useRef(0);
+  const lastBuildTap = useRef(0);
+  const runGolden = useRef(0);
+  const [hitStamp, setHitStamp] = useState(0);
   const screen = useRef<HTMLDivElement>(null);
   const cabinet = useRef<HTMLElement>(null);
   const dialogEl = useRef<HTMLDialogElement>(null);
@@ -210,11 +248,13 @@ export default function App() {
     audio.setPhase(view.phase);
   }, [audio, view.mode, view.phase]);
 
+  // `rules` is always the saved base rule set; the engine gets the boosted
+  // variant so power-ups never leak into what the rules dialog edits.
   useEffect(() => {
     rulesRef.current = rules;
-    game.setRules(rules);
+    game.setRules(applyLoadout(rules, progress.equippedPowerUps));
     saveGameRules(rules);
-  }, [game, rules]);
+  }, [game, rules, progress.equippedPowerUps]);
 
   // Browsers require a gesture before Web Audio can start. This is idempotent.
   useEffect(() => {
@@ -339,6 +379,7 @@ export default function App() {
         goldRushAwarded.current = false;
       }
       if (event === "gold") {
+        runGolden.current += 1;
         const streak = advanceGoldenStreak(
           goldenStreak.current,
           goldRushAwarded.current,
@@ -349,6 +390,7 @@ export default function App() {
           triggerEgg("goldRush");
         }
       }
+      if (event === "wall") setHitStamp(Date.now());
       if (
         (event === "eat" ||
           event === "gold" ||
@@ -367,6 +409,7 @@ export default function App() {
         );
       }
       if (event === "over" || event === "won") {
+        finishRunProgressRef.current();
         const previous = scoresRef.current;
         const entry =
           game.score > 0
@@ -546,7 +589,7 @@ export default function App() {
       const normalized = normalizeGameRules(value);
       rulesRef.current = normalized;
       setRules(normalized);
-      game.setRules(normalized);
+      game.setRules(applyLoadout(normalized, progressRef.current.equippedPowerUps));
       saveGameRules(normalized);
       if (game.phase !== "ready") {
         resumeAfterDialog.current = false;
@@ -603,6 +646,250 @@ export default function App() {
       triggerEgg("pixelParty");
     }
   }, [game, triggerEgg]);
+
+  /* ---------------------------------------------------- progression wiring */
+
+  useEffect(() => {
+    const active = progress.nightmareUnlocked && progress.nightmareEnabled;
+    nightmareActiveRef.current = active;
+    game.setSpeedScale(active ? NIGHTMARE_SPEED_FACTOR : 1);
+    setView(game.snapshot());
+  }, [game, progress.nightmareUnlocked, progress.nightmareEnabled]);
+
+  useEffect(() => {
+    if (!worldTwoCelebration) return;
+    const timer = window.setTimeout(() => setWorldTwoCelebration(false), 9000);
+    return () => window.clearTimeout(timer);
+  }, [worldTwoCelebration]);
+
+  const commitProgress = useCallback(
+    (updater: (current: typeof progressRef.current) => typeof progressRef.current) => {
+      const next = updater(progressRef.current);
+      progressRef.current = next;
+      setProgress(next);
+      saveProgress(next);
+      return next;
+    },
+    [],
+  );
+
+  const startMenuNoticeTimer = useRef<number | null>(null);
+  const showMenuNotice = useCallback((message: string) => {
+    setMenuNotice(message);
+    if (startMenuNoticeTimer.current !== null)
+      window.clearTimeout(startMenuNoticeTimer.current);
+    startMenuNoticeTimer.current = window.setTimeout(
+      () => setMenuNotice(null),
+      2600,
+    );
+  }, []);
+  useEffect(
+    () => () => {
+      if (startMenuNoticeTimer.current !== null)
+        window.clearTimeout(startMenuNoticeTimer.current);
+    },
+    [],
+  );
+
+  const changeTab = useCallback(
+    (next: PanelTab) => {
+      audio.unlock();
+      audio.play("select");
+      setTab(next);
+      savePanelTab(next);
+    },
+    [audio],
+  );
+
+  const themeAuraName = (id: string) =>
+    id === "aurora"
+      ? t.menu.auraAurora
+      : id === "ember"
+        ? t.menu.auraEmber
+        : id === "dream"
+          ? t.menu.auraDream
+          : id === "void"
+            ? t.menu.auraVoid
+            : t.menu.auraNone;
+
+  const buyItem = useCallback(
+    (kind: PurchaseKind, id: string) => {
+      const current = progressRef.current;
+      const result = purchase(current, kind, id);
+      if (!result.ok) {
+        if (result.reason === "coins") {
+          audio.play("wall");
+          showMenuNotice(t.menu.notEnoughCoins);
+        }
+        return;
+      }
+      audio.unlock();
+      audio.coin();
+      const label =
+        kind === "skin"
+          ? t.menu.skinNames[id]
+          : kind === "background"
+            ? id === "midnight"
+              ? t.menu.backgroundMidnight
+              : id === "sunset"
+                ? t.menu.backgroundSunset
+                : id === "candy"
+                  ? t.menu.backgroundCandy
+                  : t.menu.backgroundForest
+            : kind === "aura"
+              ? themeAuraName(id)
+              : id === "extraGrace"
+                ? t.menu.powerExtraGrace
+                : id === "headStart"
+                  ? t.menu.powerHeadStart
+                  : t.menu.powerGoldenTouch;
+      commitProgress(() => result.next);
+      showMenuNotice(t.menu.purchased(label ?? id));
+    },
+    [audio, commitProgress, showMenuNotice, t],
+  );
+
+  const equipSkinAndColor = useCallback(
+    (skinId: string, color: string) => {
+      audio.unlock();
+      audio.play("select");
+      commitProgress((current) => equipSkin(current, skinId));
+      applySnakeColor(color);
+    },
+    [audio, commitProgress, applySnakeColor],
+  );
+
+  const equipBackgroundChoice = useCallback(
+    (id: BackgroundId) => {
+      audio.unlock();
+      audio.play("select");
+      commitProgress((current) => equipBackground(current, id));
+    },
+    [audio, commitProgress],
+  );
+
+  const equipAuraChoice = useCallback(
+    (id: AuraId) => {
+      audio.unlock();
+      audio.play("select");
+      commitProgress((current) => equipAura(current, id));
+    },
+    [audio, commitProgress],
+  );
+
+  const togglePower = useCallback(
+    (id: PowerUpId) => {
+      audio.unlock();
+      audio.play("select");
+      commitProgress((current) => togglePowerUp(current, id));
+    },
+    [audio, commitProgress],
+  );
+
+  const toggleNightmare = useCallback(
+    (enabled: boolean) => {
+      audio.unlock();
+      audio.play(enabled ? "gold" : "select");
+      commitProgress((current) => setNightmareEnabled(current, enabled));
+    },
+    [audio, commitProgress],
+  );
+
+  const resetProgress = useCallback(() => {
+    audio.play("select");
+    const fresh = defaultProgress();
+    commitProgress(() => fresh);
+    applySnakeColor(DEFAULT_SNAKE_COLOR);
+    if (game.phase !== "ready") game.ready();
+    showMenuNotice(t.menu.progressSaved);
+    focusScreen();
+  }, [audio, commitProgress, applySnakeColor, game, showMenuNotice, focusScreen, t]);
+
+  const finishRunProgress = useCallback(() => {
+    const skin = resolveSkin(progressRef.current.equippedSkin);
+    void skin;
+    const leveled = applyRun(progressRef.current, {
+      score: game.score,
+      apples: game.apples,
+      mode: game.mode,
+      goldenApples: runGolden.current,
+      nightmare: nightmareActiveRef.current,
+      won: game.phase === "won",
+      rules: game.rules,
+    });
+    runGolden.current = 0;
+    const settled = settleAchievements(leveled.next);
+    commitProgress(() => settled.next);
+    const levelsGained =
+      leveled.reward.levelAfter.level - leveled.reward.levelBefore.level;
+    if (settled.unlocked.length) {
+      audio.fanfare();
+      const names = settled.unlocked
+        .map((item) => t.menu.achievementNames[item.id] ?? item.id)
+        .join(" · ");
+      showMenuNotice(
+        levelsGained > 0
+          ? `${t.menu.levelUp(leveled.reward.levelAfter.level)} · ${t.menu.achievementUnlocked(names)}`
+          : t.menu.achievementUnlocked(names),
+      );
+    } else if (levelsGained > 0) {
+      audio.fanfare();
+      showMenuNotice(
+        levelsGained > 1
+          ? `${t.menu.levelUp(leveled.reward.levelAfter.level)} · +${levelsGained}`
+          : t.menu.levelUp(leveled.reward.levelAfter.level),
+      );
+    } else {
+      showMenuNotice(
+        t.menu.coinEarn(leveled.reward.coins, leveled.reward.xp),
+      );
+    }
+    if (
+      leveled.reward.levelBefore.level < WORLD_TWO_LEVEL &&
+      leveled.reward.levelAfter.level >= WORLD_TWO_LEVEL
+    )
+      setWorldTwoCelebration(true);
+  }, [audio, commitProgress, game, showMenuNotice, t]);
+
+  useEffect(() => {
+    finishRunProgressRef.current = finishRunProgress;
+  }, [finishRunProgress]);
+
+  /* ------------------------------------------------------ secret nightmare */
+
+  const registerBuildTap = useCallback(() => {
+    const now = Date.now();
+    if (now - lastBuildTap.current > 1400) buildTaps.current = 0;
+    lastBuildTap.current = now;
+    buildTaps.current += 1;
+    setNightmareClickCount(buildTaps.current);
+    const alreadyUnlocked = progressRef.current.nightmareUnlocked;
+    if (buildTaps.current >= NIGHTMARE_UNLOCK_TAPS) {
+      buildTaps.current = 0;
+      setNightmareClickCount(0);
+      if (alreadyUnlocked) {
+        audio.unlock();
+        audio.play("select");
+        setTab("settings");
+        savePanelTab("settings");
+        return;
+      }
+      const unlocked = registerNightmareTap(
+        progressRef.current,
+        NIGHTMARE_UNLOCK_TAPS,
+      );
+      commitProgress(() => unlocked.progress);
+      audio.unlock();
+      audio.fanfare();
+      setEgg({
+        kind: "byteCabinet",
+        id: Date.now() + Math.random(),
+        expiresAt: Date.now() + EGG_DETAILS.byteCabinet.duration,
+      });
+      setTab("settings");
+      savePanelTab("settings");
+    }
+  }, [audio, commitProgress]);
 
   const clearLocalScores = useCallback(() => {
     clearScores();
@@ -896,6 +1183,11 @@ export default function App() {
     view.score,
   );
   const firewallStatus = getFirewallStatus();
+  const nightmareOn = progress.nightmareUnlocked && progress.nightmareEnabled;
+  const activeSkin = resolveSkin(progress.equippedSkin);
+  const career = levelState(progress.xp);
+  const [nightmareClickCount, setNightmareClickCount] = useState(0);
+
   const toggleTheme = () =>
     setTheme((current) => (current === "dark" ? "light" : "dark"));
   const status =
@@ -908,6 +1200,42 @@ export default function App() {
           over: t.status.over,
           won: t.status.won,
         }[view.phase];
+
+  const menuHandlers: MenuHandlers = {
+    onMode: chooseMode,
+    onSnakeColor: applySnakeColor,
+    onEquipSkin: equipSkinAndColor,
+    onEquipBackground: equipBackgroundChoice,
+    onTogglePowerUp: togglePower,
+    onEquipAura: equipAuraChoice,
+    onBuy: buyItem,
+    onOpenScores: openScores,
+    onToggleNightmare: toggleNightmare,
+    onResetProgress: resetProgress,
+    onTheme: toggleTheme,
+    onSound: () => {
+      audio.setSfxEnabled(!sound);
+      if (!sound) {
+        audio.unlock();
+        audio.play("select");
+      }
+      setSound(!sound);
+    },
+    onMusic: () => {
+      const next = !musicOn;
+      audio.setMusicEnabled(next);
+      if (next) {
+        audio.unlock();
+        audio.play("select");
+      }
+      setMusicOn(next);
+    },
+    onLanguage: () =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="language-button"]')
+        ?.focus(),
+    onRules: openRules,
+  };
 
   const switchIntro =
     dialog?.type === "mode"
@@ -1094,6 +1422,22 @@ export default function App() {
                     </div>
                   </div>
                   <span className="metric-separator" />
+                  <div className="hud-metric level-metric" title={t.menu.levelLabel(career.level)}>
+                    <Icon name="trophy" size={22} />
+                    <div>
+                      <span className="metric-label">{t.menu.levelBadge(career.level)}</span>
+                      <span className="level-mini-track" aria-hidden="true">
+                        <i style={{ width: `${Math.round(career.progress * 100)}%` }} />
+                      </span>
+                    </div>
+                  </div>
+                  <div className="hud-metric coin-metric" title={t.menu.coinsLabel(progress.coins)}>
+                    <Icon name="coin" size={20} />
+                    <div>
+                      <span className="metric-label">{t.menu.coinShort(progress.coins)}</span>
+                    </div>
+                  </div>
+                  <span className="metric-separator" />
                   <div className="hud-metric best-metric">
                     <Icon name="flag" size={25} />
                     <div>
@@ -1148,7 +1492,8 @@ export default function App() {
               <div className="screen-bezel">
                 <div
                   ref={screen}
-                  className={`game-screen phase-${view.phase} ${egg ? "egg-active" : ""}`}
+                  className={`game-screen phase-${view.phase} ${egg ? "egg-active" : ""} ${hitStamp ? "hit-jolt" : ""}`}
+                  data-hit={hitStamp}
                   tabIndex={0}
                   role="region"
                   aria-label={t.hud.screenAria}
@@ -1218,10 +1563,37 @@ export default function App() {
                       phase={view.phase}
                       snakeColor={snakeColor}
                       rainbowActive={egg?.kind === "rainbow"}
+                      night={nightmareOn}
+                      skinStyle={activeSkin.style}
+                      background={progress.equippedBackground}
+                      aura={progress.equippedAura}
                     />
                   )}
                   <div className="screen-scanlines" aria-hidden="true" />
                   <EasterEggToast egg={egg} />
+                  {menuNotice && (
+                    <div
+                      className="menu-notice"
+                      role="status"
+                      data-testid="menu-notice"
+                    >
+                      <Icon name="check" size={12} />
+                      {menuNotice}
+                    </div>
+                  )}
+                  {worldTwoCelebration && (
+                    <div
+                      className="world-cinematic"
+                      role="status"
+                      data-testid="world-two-cinematic"
+                    >
+                      <span className="cinematic-kicker">
+                        {t.menu.worldLabel(2)}
+                      </span>
+                      <strong>{t.menu.worldTwoBanner}</strong>
+                      <p>{t.menu.worldTwoBannerBody}</p>
+                    </div>
+                  )}
 
                   {view.phase === "paused" && (
                     <div className="state-overlay pause-overlay">
@@ -1349,6 +1721,16 @@ export default function App() {
                     {t.status.graceActive}
                   </span>
                 )}
+                {nightmareOn && (
+                  <span
+                    className="nightmare-chip"
+                    data-testid="nightmare-chip"
+                    title={t.menu.settingsNightmare}
+                  >
+                    <Icon name="alien" size={11} />
+                    {t.menu.nightmareOn}
+                  </span>
+                )}
                 <div className="cabinet-detail">
                   <span data-testid="cabinet-id">SB-01</span>
                   <div className="vents" aria-hidden="true">
@@ -1373,6 +1755,9 @@ export default function App() {
             </section>
 
             <SidePanel
+              tab={tab}
+              onTab={changeTab}
+              progress={progress}
               mode={view.mode}
               phase={view.phase}
               apples={view.apples}
@@ -1382,10 +1767,10 @@ export default function App() {
               rules={rules}
               scores={scores}
               latestId={latestId}
-              onMode={chooseMode}
-              onSnakeColor={applySnakeColor}
-              onOpenScores={openScores}
-              onFinishHexEdit={focusScreen}
+              theme={theme}
+              sound={sound}
+              music={musicOn}
+              handlers={menuHandlers}
             />
           </div>
 
@@ -1463,8 +1848,27 @@ export default function App() {
               <Icon name="coin" size={14} />
               {t.footer.noCoins}
             </span>
-            <span className="footer-build">
-              Bit Arcade <i>/</i> v1.3
+            <span
+              className={`footer-build ${nightmareOn ? "nightmare-build" : ""} ${
+                nightmareClickCount > 0 && !progress.nightmareUnlocked
+                  ? "build-tapped"
+                  : ""
+              }`}
+              role="button"
+              tabIndex={0}
+              aria-label={t.menu.buildStampAria}
+              title={t.menu.buildStampTitle}
+              data-testid="build-stamp"
+              data-nightmare={progress.nightmareUnlocked ? "unlocked" : "sealed"}
+              onClick={registerBuildTap}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  registerBuildTap();
+                }
+              }}
+            >
+              Bit Arcade <i>/</i> v1.4
               <span
                 className={`footer-firewall ${
                   firewallStatus.mode === "active"

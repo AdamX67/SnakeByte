@@ -1,11 +1,13 @@
 import type { Mode, Phase } from "./engine";
 import { ArcadeMusic, MUSIC_PATTERNS, noteFrequency } from "./music";
+import { playNoise, playVoice } from "./synth";
 
 export class ArcadeAudio {
   enabled = true;
   musicEnabled = true;
   private context: AudioContext | null = null;
   private music = new ArcadeMusic();
+  private reverb: ConvolverNode | null = null;
 
   unlock() {
     if (!this.enabled && !this.musicEnabled) return;
@@ -52,37 +54,37 @@ export class ArcadeAudio {
     pattern.previewNotes.forEach((noteName, index) => {
       const freq = noteFrequency(noteName);
       if (!freq) return;
-      this.filteredNote(
-        freq,
-        noteLength,
-        index * spacing,
-        pattern.leadWave,
-        mode === "easy" ? 0.045 : 0.032,
-        pattern.leadCutoffHz,
-      );
+      playVoice(ctx, {
+        send: this.reverbSend(ctx),
+        frequency: freq,
+        duration: noteLength,
+        at: index * spacing,
+        type: pattern.leadWave,
+        volume: mode === "easy" ? 0.045 : 0.032,
+        cutoffHz: pattern.leadCutoffHz,
+      });
       if (pattern.leadSubWave) {
-        this.filteredNote(
-          freq,
-          noteLength * 0.9,
-          index * spacing,
-          pattern.leadSubWave,
-          0.02,
-          pattern.leadCutoffHz,
-        );
+        playVoice(ctx, {
+          frequency: freq / 2,
+          duration: noteLength * 0.9,
+          at: index * spacing,
+          type: pattern.leadSubWave,
+          volume: 0.02,
+          cutoffHz: pattern.leadCutoffHz * 0.8,
+        });
       }
     });
 
     // Anchor the preview motif with the mode's root bass note.
     const bassRoot = pattern.bass[0];
     if (bassRoot) {
-      this.filteredNote(
-        noteFrequency(bassRoot),
-        0.24,
-        0,
-        pattern.bassWave,
-        0.045,
-        1100,
-      );
+      playVoice(ctx, {
+        frequency: noteFrequency(bassRoot),
+        duration: 0.24,
+        type: pattern.bassWave,
+        volume: 0.045,
+        cutoffHz: 1100,
+      });
     }
   }
 
@@ -107,65 +109,52 @@ export class ArcadeAudio {
     }
   }
 
-  private filteredNote(
-    frequency: number,
-    duration: number,
-    delay: number,
-    type: OscillatorType,
-    volume: number,
-    cutoffHz: number,
-  ) {
-    const ctx = this.context;
-    if (!ctx || ctx.state !== "running" || frequency <= 0) return;
-    const oscillator = ctx.createOscillator();
-    const filter = contextFilter(ctx, cutoffHz);
-    const gain = ctx.createGain();
-    const time = ctx.currentTime + delay;
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, time);
-    gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(volume, time + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-    oscillator.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    oscillator.start(time);
-    oscillator.stop(time + duration + 0.02);
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      filter.disconnect();
-      gain.disconnect();
-    };
-  }
-
-  private note(
-    frequency: number,
-    duration: number,
-    delay = 0,
-    type: OscillatorType = "square",
-    volume = 0.027,
-    end?: number,
-  ) {
+  /** A short, bright chime for rewards; used by the shop and achievements. */
+  coin() {
     const ctx = this.context;
     if (!ctx || !this.enabled || ctx.state !== "running") return;
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const time = ctx.currentTime + delay;
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, time);
-    if (end)
-      oscillator.frequency.exponentialRampToValueAtTime(end, time + duration);
-    gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(volume, time + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-    oscillator.connect(gain);
-    gain.connect(ctx.destination);
-    oscillator.start(time);
-    oscillator.stop(time + duration + 0.016);
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      gain.disconnect();
-    };
+    [1046.5, 1318.5, 1568].forEach((freq, i) =>
+      playVoice(ctx, {
+        send: this.reverbSend(ctx),
+        frequency: freq,
+        duration: 0.13,
+        at: i * 0.055,
+        type: "triangle",
+        volume: 0.045,
+        cutoffHz: 5200,
+      }),
+    );
+  }
+
+  /** Warmer two-note flourish for unlocks and level-ups. */
+  fanfare() {
+    const ctx = this.context;
+    if (!ctx || !this.enabled || ctx.state !== "running") return;
+    [
+      [523.25, 0],
+      [659.25, 0.09],
+      [783.99, 0.18],
+      [1046.5, 0.27],
+    ].forEach(([freq, at]) => {
+      playVoice(ctx, {
+        send: this.reverbSend(ctx),
+        frequency: freq,
+        duration: 0.42,
+        at,
+        type: "triangle",
+        volume: 0.05,
+        cutoffHz: 4200,
+        detuneCents: 6,
+      });
+      playVoice(ctx, {
+        frequency: freq / 2,
+        duration: 0.36,
+        at,
+        type: "sine",
+        volume: 0.03,
+        cutoffHz: 1600,
+      });
+    });
   }
 
   play(
@@ -181,39 +170,118 @@ export class ArcadeAudio {
       | "select"
       | "won",
   ) {
+    const ctx = this.context;
+    if (!ctx || !this.enabled || ctx.state !== "running") return;
+    const send = this.reverbSend(ctx);
     switch (event) {
       case "start":
       case "resume":
-        [330, 440, 660].forEach((n, i) =>
-          this.note(n, 0.1, i * 0.05, "square", 0.021),
+        [392, 523.25, 659.25].forEach((freq, i) =>
+          playVoice(ctx, { send,
+            frequency: freq,
+            duration: 0.16,
+            at: i * 0.05,
+            type: "triangle",
+            volume: 0.05,
+            cutoffHz: 3600,
+            detuneCents: 5,
+          }),
         );
         break;
       case "eat":
-        this.note(740, 0.065, 0, "square", 0.023);
-        this.note(1110, 0.1, 0.048, "sine", 0.06);
+        playVoice(ctx, {
+          frequency: 880,
+          duration: 0.07,
+          type: "triangle",
+          volume: 0.055,
+          cutoffHz: 4600,
+        });
+        playVoice(ctx, { send,
+          frequency: 1318.5,
+          duration: 0.13,
+          at: 0.045,
+          type: "sine",
+          volume: 0.05,
+          cutoffHz: 5600,
+        });
         break;
       case "gold":
       case "won":
-        [523, 659, 784, 1046].forEach((n, i) =>
-          this.note(n, 0.15, i * 0.055, "triangle", 0.07),
-        );
+        [659.25, 830.6, 987.77, 1318.5].forEach((freq, i) => {
+          playVoice(ctx, { send,
+            frequency: freq,
+            duration: 0.32,
+            at: i * 0.06,
+            type: "triangle",
+            volume: 0.05,
+            cutoffHz: 5000,
+          });
+          playVoice(ctx, {
+            frequency: freq * 2,
+            duration: 0.16,
+            at: i * 0.06,
+            type: "sine",
+            volume: 0.016,
+            cutoffHz: 7000,
+          });
+        });
         break;
       case "wall":
-        this.note(240, 0.09, 0, "square", 0.035, 100);
-        this.note(130, 0.16, 0.055, "triangle", 0.06, 65);
+        playNoise(ctx, {
+          duration: 0.16,
+          volume: 0.05,
+          cutoffHz: 1800,
+          endCutoffHz: 220,
+        });
+        playVoice(ctx, {
+          frequency: 196,
+          duration: 0.15,
+          type: "square",
+          volume: 0.03,
+          cutoffHz: 900,
+          endCutoffHz: 90,
+        });
         break;
       case "graceEnd":
         break;
       case "over":
-        this.note(230, 0.18, 0, "sawtooth", 0.04, 80);
-        this.note(100, 0.24, 0.13, "triangle", 0.07, 40);
+        [392, 329.63, 261.63, 196].forEach((freq, i) =>
+          playVoice(ctx, { send,
+            frequency: freq,
+            duration: 0.3,
+            at: i * 0.12,
+            type: "triangle",
+            volume: 0.05,
+            cutoffHz: 2400,
+            endCutoffHz: 700,
+          }),
+        );
         break;
       case "pause":
-        this.note(440, 0.09, 0, "triangle", 0.06);
-        this.note(294, 0.12, 0.06, "triangle", 0.06);
+        playVoice(ctx, {
+          frequency: 440,
+          duration: 0.1,
+          type: "triangle",
+          volume: 0.05,
+          cutoffHz: 2600,
+        });
+        playVoice(ctx, {
+          frequency: 330,
+          duration: 0.13,
+          at: 0.07,
+          type: "triangle",
+          volume: 0.05,
+          cutoffHz: 2200,
+        });
         break;
       case "select":
-        this.note(610, 0.065, 0, "square", 0.02);
+        playVoice(ctx, {
+          frequency: 660,
+          duration: 0.05,
+          type: "triangle",
+          volume: 0.035,
+          cutoffHz: 4200,
+        });
         break;
     }
   }
@@ -222,12 +290,35 @@ export class ArcadeAudio {
     this.music.dispose();
     if (this.context) void this.context.close().catch(() => {});
     this.context = null;
+    this.reverb = null;
   }
-}
 
-function contextFilter(ctx: AudioContext, cutoffHz: number) {
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.setValueAtTime(cutoffHz, ctx.currentTime);
-  return filter;
+  /**
+   * A tiny procedurally generated impulse response, so echoes cost nothing and
+   * no audio files need to ship. Returns null if the node cannot be built.
+   */
+  private reverbSend(ctx: AudioContext): AudioNode | null {
+    if (this.reverb) return this.reverb;
+    try {
+      const length = Math.floor(ctx.sampleRate * 0.9);
+      const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const data = impulse.getChannelData(channel);
+        for (let i = 0; i < length; i++) {
+          const decay = Math.pow(1 - i / length, 2.6);
+          data[i] = (Math.random() * 2 - 1) * decay * 0.55;
+        }
+      }
+      const convolver = ctx.createConvolver();
+      convolver.buffer = impulse;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.16;
+      convolver.connect(wet);
+      wet.connect(ctx.destination);
+      this.reverb = convolver;
+      return convolver;
+    } catch {
+      return null;
+    }
+  }
 }

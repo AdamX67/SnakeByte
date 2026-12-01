@@ -13,10 +13,15 @@ import {
   tintedParticleColor,
   type SnakePalette,
 } from "../game/snakeColor";
+import { backgroundTheme, type BackgroundTheme } from "../game/backgrounds";
+import { auraById, type AuraId, type SkinStyle } from "../game/progress";
 
 const RAINBOW_PALETTES: readonly SnakePalette[] = SNAKE_COLOR_PRESETS.map(
   (preset) => makeSnakePalette(preset.hex),
 );
+
+/** Tiles stay lit this long after the snake crosses them in Nightmare Mode. */
+export const NIGHTMARE_TRAIL_MS = 1_000;
 
 function makeApple(golden: boolean) {
   const sprite = document.createElement("canvas");
@@ -61,7 +66,12 @@ function makeApple(golden: boolean) {
   return sprite;
 }
 
-function makeField(width: number, height: number, dpr: number) {
+function makeField(
+  width: number,
+  height: number,
+  dpr: number,
+  theme: BackgroundTheme,
+) {
   const surface = document.createElement("canvas");
   surface.width = Math.round(width * dpr);
   surface.height = Math.round(height * dpr);
@@ -69,11 +79,11 @@ function makeField(width: number, height: number, dpr: number) {
   ctx.scale(dpr, dpr);
   const cw = width / COLS,
     ch = height / ROWS;
-  ctx.fillStyle = "#11151e";
+  ctx.fillStyle = theme.base;
   ctx.fillRect(0, 0, width, height);
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      ctx.fillStyle = (x + y) % 2 ? "#191e29" : "#171b26";
+      ctx.fillStyle = (x + y) % 2 ? theme.tileB : theme.tileA;
       ctx.fillRect(
         Math.round(x * cw) + 1,
         Math.round(y * ch) + 1,
@@ -81,7 +91,7 @@ function makeField(width: number, height: number, dpr: number) {
         Math.ceil(ch) - 1,
       );
       if ((x * 13 + y * 23) % 37 === 0) {
-        ctx.fillStyle = "#303341";
+        ctx.fillStyle = theme.speckle;
         const px = Math.round((x + 0.72) * cw),
           py = Math.round((y + 0.3) * ch);
         ctx.fillRect(px, py, 2, 2);
@@ -89,7 +99,7 @@ function makeField(width: number, height: number, dpr: number) {
       }
     }
   }
-  ctx.fillStyle = "#555665";
+  ctx.fillStyle = theme.frame;
   for (const [x, y, dx, dy] of [
     [0, 0, 1, 1],
     [width, 0, -1, 1],
@@ -107,17 +117,29 @@ export function GameCanvas({
   phase,
   snakeColor,
   rainbowActive = false,
+  night = false,
+  skinStyle = "cute",
+  background = "forest",
+  aura = "none",
 }: {
   game: SnakeEngine;
   phase: Phase;
   snakeColor: string;
   rainbowActive?: boolean;
+  night?: boolean;
+  skinStyle?: SkinStyle;
+  background?: string;
+  aura?: AuraId;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reducedMotion = useReducedMotion();
   const paletteRef = useRef<SnakePalette>(makeSnakePalette(snakeColor));
   const rainbowRef = useRef(rainbowActive);
   const reducedRef = useRef(reducedMotion);
+  const styleRef = useRef<SkinStyle>(skinStyle);
+  const auraRef = useRef(auraById(aura) ?? auraById("none"));
+  const nightRef = useRef(night);
+  const themeRef = useRef<BackgroundTheme>(backgroundTheme(background));
   const paintRef = useRef<(() => void) | null>(null);
   const syncLoopRef = useRef<((nextPhase: Phase) => void) | null>(null);
 
@@ -133,10 +155,16 @@ export function GameCanvas({
       request = 0,
       previousTime = performance.now();
     let field: HTMLCanvasElement;
+    let fieldTheme: BackgroundTheme | null = null;
+    /** tile key -> timestamp (ms) when the snake last crossed it. */
+    const trail = new Map<number, number>();
+
+    const tileKey = (x: number, y: number) => y * COLS + x;
 
     function paint() {
       if (!ctx || !width || !height || !field) return;
       const reduced = reducedRef.current;
+      const dark = nightRef.current;
       const cw = width / COLS,
         ch = height / ROWS,
         unit = Math.min(cw, ch);
@@ -144,29 +172,67 @@ export function GameCanvas({
       const palette = rainbowRef.current
         ? RAINBOW_PALETTES[Math.floor(time * 2.6) % RAINBOW_PALETTES.length]
         : paletteRef.current;
+      const theme = themeRef.current;
       ctx.save();
-      ctx.fillStyle = "#10131b";
+      ctx.fillStyle = dark ? "#000000" : theme.base;
       ctx.fillRect(0, 0, width, height);
       if (game.shake > 0 && !reduced) {
+        // Impact camera shake: a fast decaying jolt with a tiny roll, so damage
+        // reads clearly instead of feeling like a one-frame glitch.
+        const decay = Math.min(1, game.shake / 9);
+        const magnitude = game.shake * 1.9;
         ctx.translate(
-          Math.round(Math.sin(time * 170) * game.shake),
-          Math.round(Math.cos(time * 130) * game.shake * 0.65),
+          Math.round(Math.sin(time * 168) * magnitude * decay * 2.4),
+          Math.round(Math.cos(time * 141) * magnitude * decay * 1.6),
         );
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate(Math.sin(time * 96) * 0.005 * decay * game.shake);
+        ctx.translate(-width / 2, -height / 2);
       }
       ctx.drawImage(field, 0, 0, width, height);
+
+      // Nightmare Mode: pitch-black board with a one-second light trail.
+      if (dark) {
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, width, height);
+        const nowMs = performance.now();
+        // Stamp the tiles the snake occupies right away so the head is always
+        // lit and each tile's fade starts when the snake reaches it.
+        for (const point of game.snake)
+          trail.set(tileKey(point.x, point.y), nowMs);
+        for (const [key, stamp] of trail) {
+          const age = nowMs - stamp;
+          if (age >= NIGHTMARE_TRAIL_MS) {
+            trail.delete(key);
+            continue;
+          }
+          const fade = 1 - age / NIGHTMARE_TRAIL_MS;
+          const tx = key % COLS;
+          const ty = Math.floor(key / COLS);
+          const rx = Math.round(tx * cw) + 1;
+          const ry = Math.round(ty * ch) + 1;
+          ctx.fillStyle = `rgba(150, 235, 255, ${0.09 * fade})`;
+          ctx.fillRect(rx, ry, Math.ceil(cw) - 1, Math.ceil(ch) - 1);
+          ctx.strokeStyle = `rgba(196, 250, 255, ${0.5 * fade})`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(rx + 0.5, ry + 0.5, Math.ceil(cw) - 2, Math.ceil(ch) - 2);
+        }
+      }
 
       const foodX = (game.food.x + 0.5) * cw,
         foodY = (game.food.y + 0.5) * ch;
       const bob = reduced ? 0 : Math.sin(time * 4.5) * unit * 0.045;
       const pop = reduced ? 1 : Math.min(1, 0.78 + game.foodAge * 4);
       const appleSize = unit * FRUIT_SCALE * pop;
-      ctx.fillStyle = "#0e1118";
-      ctx.fillRect(
-        Math.round(foodX - appleSize * 0.29),
-        Math.round(foodY + appleSize * 0.31),
-        Math.round(appleSize * 0.58),
-        Math.max(2, Math.round(unit * 0.11)),
-      );
+      if (!dark) {
+        ctx.fillStyle = "#0e1118";
+        ctx.fillRect(
+          Math.round(foodX - appleSize * 0.29),
+          Math.round(foodY + appleSize * 0.31),
+          Math.round(appleSize * 0.58),
+          Math.max(2, Math.round(unit * 0.11)),
+        );
+      }
       ctx.drawImage(
         apples[game.golden ? 1 : 0],
         Math.round(foodX - appleSize / 2),
@@ -180,14 +246,6 @@ export function GameCanvas({
           y = foodY - appleSize * 0.27 + bob;
         ctx.fillRect(Math.round(x - 3), Math.round(y), 8, 2);
         ctx.fillRect(Math.round(x), Math.round(y - 3), 2, 8);
-        if (game.golden) {
-          ctx.fillRect(
-            Math.round(foodX - appleSize * 0.48),
-            Math.round(foodY + appleSize * 0.1 + bob),
-            5,
-            2,
-          );
-        }
       }
 
       const fraction =
@@ -202,6 +260,53 @@ export function GameCanvas({
           y: (old.y + (p.y - old.y) * fraction + 0.5) * ch,
         };
       });
+
+      // Aura: a soft additive glow painted behind the snake, then the classic
+      // chunky body on top so the look stays exactly the same.
+      // Reduced motion keeps the cosmetic but freezes the breathing/wobble.
+      const aura = auraRef.current;
+      if (aura && aura.id !== "none" && centers.length) {
+        const [inner, outer] = aura.colors;
+        const head = centers[0];
+        const pulse = reduced ? 1 : 0.9 + Math.sin(time * 3.2) * 0.1;
+        const reach = reduced ? unit * 1.9 : unit * (1.9 + Math.sin(time * 2.1) * 0.12);
+        const glow = ctx.createRadialGradient(
+          head.x,
+          head.y,
+          unit * 0.2,
+          head.x,
+          head.y,
+          reach * pulse,
+        );
+        glow.addColorStop(0, `${inner}bb`);
+        glow.addColorStop(0.55, `${outer}55`);
+        glow.addColorStop(1, `${outer}00`);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = glow;
+        ctx.fillRect(head.x - reach, head.y - reach, reach * 2, reach * 2);
+        ctx.restore();
+
+        // Trailing wisps so the glow reads as an aura, not a single sprite.
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 1; i < centers.length; i += 2) {
+          const point = centers[i];
+          const wobble = reduced ? 0 : Math.sin(time * 4 + i) * unit * 0.16;
+          ctx.fillStyle = `${outer}${i % 4 === 1 ? "44" : "26"}`;
+          ctx.beginPath();
+          ctx.arc(
+            point.x + wobble,
+            point.y + wobble * 0.6,
+            unit * 0.42,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Connecting the inset segments keeps the body continuous through buffered turns.
       if (centers.length) {
         ctx.lineWidth = unit * 0.74;
@@ -322,20 +427,12 @@ export function GameCanvas({
         ctx.lineWidth = Math.max(2, unit * 0.07);
         ctx.setLineDash([unit * 0.18, unit * 0.11]);
         ctx.strokeRect(
-          head.x - unit * 0.64,
-          head.y - unit * 0.64,
-          unit * 1.28,
-          unit * 1.28,
+          head.x - unit * 0.72,
+          head.y - unit * 0.72,
+          unit * 1.44,
+          unit * 1.44,
         );
         ctx.setLineDash([]);
-        ctx.font = `${Math.max(8, Math.round(unit * 0.34))}px 'Pixel', monospace`;
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#ffe6a1";
-        ctx.fillText(
-          `GRACE ${(game.graceMs / 1000).toFixed(1)}`,
-          head.x,
-          head.y - unit * 0.82,
-        );
         ctx.restore();
       }
       if (!reduced)
@@ -369,7 +466,13 @@ export function GameCanvas({
     function resize() {
       if (!canvas || !ctx) return;
       const bounds = canvas.getBoundingClientRect();
-      if (bounds.width === width && bounds.height === height && field) {
+      const theme = themeRef.current;
+      if (
+        bounds.width === width &&
+        bounds.height === height &&
+        field &&
+        fieldTheme?.id === theme.id
+      ) {
         paint();
         return;
       }
@@ -380,13 +483,15 @@ export function GameCanvas({
       canvas.height = Math.max(1, Math.round(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      field = makeField(Math.max(1, width), Math.max(1, height), dpr);
+      field = makeField(Math.max(1, width), Math.max(1, height), dpr, theme);
+      fieldTheme = theme;
       paint();
     }
 
     function frame(time: number) {
       request = 0;
-      game.update(time - previousTime);
+      const dtMs = time - previousTime;
+      game.update(dtMs);
       previousTime = time;
       paint();
       if (
@@ -399,7 +504,8 @@ export function GameCanvas({
     }
 
     function syncLoop(nextPhase: Phase) {
-      if (nextPhase === "paused") {
+      if (nextPhase === "ready") trail.clear();
+      if (nextPhase === "ready" || nextPhase === "paused") {
         if (request) {
           cancelAnimationFrame(request);
           request = 0;
@@ -431,8 +537,12 @@ export function GameCanvas({
     paletteRef.current = makeSnakePalette(snakeColor);
     rainbowRef.current = rainbowActive;
     reducedRef.current = reducedMotion;
+    styleRef.current = skinStyle;
+    auraRef.current = auraById(aura) ?? auraById("none");
+    nightRef.current = night;
+    themeRef.current = backgroundTheme(background);
     paintRef.current?.();
-  }, [snakeColor, rainbowActive, reducedMotion]);
+  }, [snakeColor, rainbowActive, reducedMotion, skinStyle, night, background, aura]);
 
   useEffect(() => {
     syncLoopRef.current?.(phase);
@@ -443,6 +553,10 @@ export function GameCanvas({
       ref={ref}
       className="game-canvas"
       data-fruit-scale={FRUIT_SCALE}
+      data-night={night ? "true" : "false"}
+      data-skin={skinStyle}
+      data-background={background}
+      data-aura={aura}
       aria-label="Snakebyte playfield. Steer with the arrow keys, WASD, or a swipe."
     />
   );

@@ -6,6 +6,7 @@ import {
   type LanguageCode,
 } from "./i18n";
 import { DEFAULT_SNAKE_COLOR, normalizeSnakeColor } from "./snakeColor";
+import { defaultProgress, normalizeProgress, type Progress } from "./progress";
 import {
   DEFAULT_GAME_RULES,
   expectedRunScore,
@@ -22,6 +23,8 @@ const THEME_KEY = "theme";
 const LANGUAGE_KEY = "language";
 const CHAT_NICK_KEY = "chatNick";
 const CHAT_OPEN_KEY = "chatOpen";
+const PROGRESS_KEY = "progress";
+const PANEL_TAB_KEY = "panelTab";
 const LEGACY_NETWORK_KEYS = ["liveEntries", "liveProfile", "best"];
 export const MAX_SAVED_RUNS = 20;
 export const RESERVED_CLASSIC_SLOTS = 5;
@@ -150,6 +153,43 @@ export function saveSnakeColor(value: unknown): string | null {
   if (!normalized) return null;
   saveSetting(SNAKE_COLOR_KEY, normalized);
   return normalized;
+}
+
+/** Progression, shop, closet, and achievements, validated shape and all. */
+export function readProgress(): Progress {
+  return normalizeProgress(readSetting<unknown>(PROGRESS_KEY, defaultProgress()));
+}
+
+export function saveProgress(value: Progress): boolean {
+  if (!isPersistenceTrusted()) return false;
+  try {
+    const normalized = normalizeProgress(value);
+    const serialized = JSON.stringify(normalized);
+    if (serialized.length > MAX_STORED_CHARS) return false;
+    localStorage.setItem(PREFIX + PROGRESS_KEY, serialized);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type PanelTab = "levels" | "shop" | "closet" | "settings";
+export const PANEL_TABS: readonly PanelTab[] = [
+  "levels",
+  "shop",
+  "closet",
+  "settings",
+];
+
+export function readPanelTab(): PanelTab {
+  const saved = readSetting<unknown>(PANEL_TAB_KEY, "levels");
+  return typeof saved === "string" && PANEL_TABS.includes(saved as PanelTab)
+    ? (saved as PanelTab)
+    : "levels";
+}
+
+export function savePanelTab(tab: PanelTab) {
+  saveSetting(PANEL_TAB_KEY, tab);
 }
 
 export function readGameRules(): GameRules {

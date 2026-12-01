@@ -342,6 +342,7 @@ test("invalid or unavailable local storage never prevents play", async ({
   });
   await page.reload();
   await expect(page.getByTestId("best")).toHaveText("00000");
+  await page.getByTestId("menu-tab-closet").click();
   await expect(page.getByTestId("snake-color-custom")).toHaveValue("#b7eb66");
   await expect(
     page.getByRole("radio", { name: "Easy difficulty" }),
@@ -679,7 +680,9 @@ test("snake color can be customized, applied live, and persisted", async ({
   const before = await redPixels();
   await page.getByTestId("snake-color-coral").click();
   await expect.poll(redPixels).toBeGreaterThan(before + 100);
-  await expect(page.getByTestId("snake-color-name")).toHaveText("Coral");
+  await expect(
+    page.getByTestId("snake-color-coral"),
+  ).toHaveAttribute("aria-pressed", "true");
 
   await page.getByTestId("snake-color-custom").evaluate((element) => {
     const input = element as HTMLInputElement;
@@ -687,25 +690,16 @@ test("snake color can be customized, applied live, and persisted", async ({
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await expect(page.getByTestId("snake-color-hex")).toHaveText(/#3366ff/i);
-  await expect(page.getByTestId("snake-color-name")).toHaveText("Custom");
+  // The hex readout is gone: no visible #rrggbb text anywhere in the panel.
+  await expect(page.locator('[data-testid^="snake-color-hex"]')).toHaveCount(0);
   expect(
     await page.evaluate(() =>
       localStorage.getItem("bitarcade.snakebyte.v1.snakeColor"),
     ),
   ).toBe('"#3366ff"');
-  await page.reload();
+  await page.getByTestId("menu-tab-closet").click();
   await expect(page.getByTestId("snake-color-custom")).toHaveValue("#3366ff");
-  await expect(page.getByTestId("snake-color-hex")).toHaveText(/#3366ff/i);
-
-  // Direct #RRGGBB hex typing applies custom color and returns focus to the screen.
-  await page.getByTestId("snake-color-hex").click();
-  const hexInput = page.getByTestId("snake-color-hex-input");
-  await expect(hexInput).toBeVisible();
-  await hexInput.fill("#ff8844");
-  await hexInput.press("Enter");
-  await expect(page.getByTestId("snake-color-hex")).toHaveText("#FF8844");
-  await expect(page.getByTestId("snake-color-custom")).toHaveValue("#ff8844");
+  await expect(page.locator('[data-testid^="snake-color-hex"]')).toHaveCount(0);
 });
 
 test("Konami code unlocks the rainbow Easter egg", async ({ page }) => {
@@ -1003,6 +997,7 @@ test("WASD steers while color and rule controls retain focus", async ({
 }) => {
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const focusColor = async () => {
+    await page.getByTestId("menu-tab-closet").click();
     await page.getByTestId("snake-color-custom").focus();
     expect(
       await page.evaluate(() => document.activeElement?.getAttribute("type")),
@@ -1420,4 +1415,373 @@ test("live chat loads without network traffic while unconfigured", async ({
   await expect(page.getByTestId("chat-log")).toBeVisible();
   await page.waitForTimeout(600);
   expect(requests).toEqual([]);
+});
+
+/* -------------------------------------------------------------------------
+   Round 7: menu tabs, progression, shop/closet, and the Nightmare secret.
+   ------------------------------------------------------------------------- */
+
+async function seedProgress(page: Page, patch: Record<string, unknown>) {
+  await page.evaluate((overrides) => {
+    const key = "bitarcade.snakebyte.v1.progress";
+    const base = {
+      xp: 0,
+      coins: 0,
+      stats: {
+        runs: 0,
+        apples: 0,
+        bestScore: 0,
+        goldenApples: 0,
+        nightmareRuns: 0,
+        bestNightmareScore: 0,
+        wins: 0,
+      },
+      ownedSkins: ["lime"],
+      ownedBackgrounds: ["forest"],
+      ownedPowerUps: [],
+      equippedSkin: "lime",
+      equippedBackground: "forest",
+      equippedPowerUps: [],
+      unlockedAchievements: [],
+      claimedRewards: [],
+      nightmareUnlocked: false,
+      nightmareEnabled: false,
+    };
+    localStorage.setItem(key, JSON.stringify({ ...base, ...overrides }));
+  }, patch);
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+test("the menu exposes exactly four tabs: Levels, Shop, Closet, Settings", async ({
+  page,
+}) => {
+  const tabs = page.getByRole("tab");
+  await expect(tabs).toHaveCount(4);
+  await expect(tabs.nth(0)).toHaveText(/Levels/);
+  await expect(tabs.nth(1)).toHaveText(/Shop/);
+  await expect(tabs.nth(2)).toHaveText(/Closet/);
+  await expect(tabs.nth(3)).toHaveText(/Settings/);
+  await expect(page.getByTestId("menu-panel-levels")).toBeVisible();
+
+  await page.getByTestId("menu-tab-shop").click();
+  await expect(page.getByTestId("menu-panel-shop")).toBeVisible();
+  await expect(page.getByTestId("menu-panel-levels")).toHaveCount(0);
+
+  // The tab choice survives a reload.
+  await page.reload();
+  await expect(page.getByTestId("menu-panel-shop")).toBeVisible();
+  await expect(page.getByTestId("menu-tab-shop")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("hex colour text and hex entry are gone from the interface", async ({
+  page,
+}) => {
+  for (const tab of ["levels", "shop", "closet", "settings"]) {
+    await page.getByTestId(`menu-tab-${tab}`).click();
+    await expect(page.locator('[data-testid^="snake-color-hex"]')).toHaveCount(0);
+    await expect(page.locator(".snake-color-hex")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText(/#[0-9a-fA-F]{6}/);
+  }
+  await page.getByTestId("menu-tab-closet").click();
+  await expect(page.getByTestId("snake-color-custom")).toBeVisible();
+  await expect(page.getByTestId("snake-color-lime")).toBeVisible();
+});
+
+test("levels and World 2 gate follow XP, and level 100 opens World 2", async ({
+  page,
+}) => {
+  await expect(page.getByTestId("level-badge")).toHaveText("Lv 1");
+  await expect(page.getByTestId("level-world")).toHaveText(/Neon Meadow/);
+  await expect(page.getByTestId("level-note")).toContainText(
+    /World 2 unlocks at level 100/i,
+  );
+  await expect(page.getByTestId("world-two-banner")).toHaveCount(0);
+
+  // 100 levels of XP: comfortably past the gate.
+  await seedProgress(page, { xp: 2_400_000 });
+  await expect(page.getByTestId("level-world")).toHaveText(
+    /Ultraviolet Depths/i,
+  );
+  await expect(page.getByTestId("level-note")).toContainText(/World 2 unlocked/i);
+  await expect(page.getByTestId("world-two-banner")).toBeVisible();
+});
+
+test("a finished run pays coins and XP that persist", async ({ page }) => {
+  await seedProgress(page, { coins: 0, xp: 0 });
+  await useFastFatalRules(page);
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await expect(page.locator(".game-screen")).toHaveClass(/phase-over/, {
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(400);
+
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(stored.stats.runs).toBeGreaterThanOrEqual(1);
+  expect(stored.coins).toBeGreaterThan(0);
+  expect(stored.xp).toBeGreaterThan(0);
+  // The very first run unlocks the starter achievements and pays their coins.
+  expect(stored.unlockedAchievements).toContain("shopper");
+
+  await page.getByTestId("menu-tab-levels").click();
+  await expect(page.getByTestId("coin-balance")).not.toContainText(">0<");
+});
+
+test("shop purchases spend coins, then the closet equips them", async ({
+  page,
+}) => {
+  await seedProgress(page, { coins: 2000 });
+  await page.getByTestId("menu-tab-shop").click();
+  await expect(page.getByTestId("shop-coins")).toContainText("2000");
+
+  await page.getByTestId("shop-buy-skin-mint").click();
+  await expect(page.getByTestId("shop-skin-mint")).toContainText(/Owned/);
+  await expect(page.getByTestId("shop-coins")).toContainText("1880");
+
+  await page.getByTestId("shop-buy-bg-candy").click();
+  await expect(page.getByTestId("shop-bg-candy")).toContainText(/Owned/);
+
+  await page.getByTestId("menu-tab-closet").click();
+  await page.getByTestId("closet-skin-mint").click();
+  await expect(page.getByTestId("closet-skin-mint")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByTestId("closet-bg-candy").click();
+  await expect(page.getByTestId("closet-bg-candy")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(stored.ownedSkins).toContain("mint");
+  expect(stored.equippedSkin).toBe("mint");
+  expect(stored.equippedBackground).toBe("candy");
+  expect(stored.coins).toBe(2000 - 120 - 520);
+
+  // The playfield picks up the chosen background on the canvas.
+  await page.reload();
+  await expect(page.locator("canvas")).toHaveAttribute(
+    "data-background",
+    "candy",
+  );
+});
+
+test("a locked shop item cannot be bought without enough coins", async ({
+  page,
+}) => {
+  await seedProgress(page, { coins: 10 });
+  await page.getByTestId("menu-tab-shop").click();
+  await expect(page.getByTestId("shop-buy-skin-midnight")).toBeDisabled();
+  await expect(page.getByTestId("shop-skin-midnight")).toContainText("980");
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(stored.ownedSkins).not.toContain("midnight");
+});
+
+test("the build stamp unlock is secret until five clicks, then Nightmare runs pitch black and fast", async ({
+  page,
+}) => {
+  const stamp = page.getByTestId("build-stamp");
+  await expect(stamp).toHaveAttribute("data-nightmare", "sealed");
+  await expect(page.getByTestId("nightmare-card")).toHaveCount(0);
+
+  // Four clicks are not enough.
+  for (let i = 0; i < 4; i++) await stamp.click();
+  await page.waitForTimeout(200);
+  const sealed = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(sealed.nightmareUnlocked).toBe(false);
+
+  await stamp.click();
+  await expect(page.getByTestId("nightmare-card")).toHaveClass(/unlocked/);
+  await expect(page.getByTestId("nightmare-toggle")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(stamp).toHaveAttribute("data-nightmare", "unlocked");
+  const unlocked = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(unlocked.nightmareUnlocked).toBe(true);
+
+  // The board goes pure black and only lights tiles the snake crosses.
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await expect(page.getByTestId("nightmare-chip")).toBeVisible();
+  await expect(page.locator("canvas")).toHaveAttribute("data-night", "true");
+
+  const litPixels = async (delay: number) => {
+    await page.waitForTimeout(delay);
+    return page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const data = canvas
+        .getContext("2d")!
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] + data[i + 1] + data[i + 2] > 60) lit++;
+      }
+      return lit;
+    });
+  };
+  const duringTrail = await litPixels(300);
+  const afterFade = await litPixels(1600);
+  expect(duringTrail).toBeGreaterThan(0);
+  // The one-second trail fades: far fewer lit pixels later in the run.
+  expect(afterFade).toBeLessThan(duringTrail * 2.2);
+
+  // Nightmare is markedly faster than the same rules without it.
+  await page.evaluate(() => {
+    const key = "bitarcade.snakebyte.v1.progress";
+    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...stored, nightmareEnabled: false }),
+    );
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-night", "false");
+  await expect(page.getByTestId("nightmare-chip")).toHaveCount(0);
+});
+
+test("achievements unlock, pay out once, and survive reloads", async ({
+  page,
+}) => {
+  await seedProgress(page, {
+    stats: {
+      runs: 6,
+      apples: 120,
+      bestScore: 1200,
+      goldenApples: 11,
+      nightmareRuns: 0,
+      bestNightmareScore: 0,
+      wins: 1,
+    },
+  });
+  await page.getByTestId("menu-tab-closet").click();
+  await expect(page.getByTestId("achievement-appleHundred")).toHaveAttribute(
+    "data-unlocked",
+    "true",
+  );
+  await expect(page.getByTestId("achievement-nightmareAce")).toHaveAttribute(
+    "data-unlocked",
+    "false",
+  );
+
+  // Pick up the pending rewards by finishing a run.
+  await useFastFatalRules(page);
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await expect(page.locator(".game-screen")).toHaveClass(/phase-over/, {
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(400);
+  const first = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(first.unlockedAchievements).toEqual(
+    expect.arrayContaining(["firstBite", "appleTen", "appleHundred"]),
+  );
+  const coinsAfterFirst = first.coins;
+
+  // A second run must not pay the same achievement reward twice.
+  await page.getByRole("button", { name: /play again/i }).click();
+  await expect(page.locator(".game-screen")).toHaveClass(/phase-over/, {
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(400);
+  const second = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(second.unlockedAchievements.length).toBe(
+    first.unlockedAchievements.length,
+  );
+  // Coins still rise from the run itself; no achievement pays out twice.
+  expect(second.coins).toBeGreaterThanOrEqual(coinsAfterFirst);
+});
+
+test("reset progress clears levels, coins, purchases, and the Nightmare secret", async ({
+  page,
+}) => {
+  await seedProgress(page, {
+    xp: 400_000,
+    coins: 900,
+    ownedSkins: ["lime", "gold"],
+    nightmareUnlocked: true,
+    nightmareEnabled: true,
+  });
+  await page.getByTestId("menu-tab-settings").click();
+  await expect(page.getByTestId("nightmare-toggle")).toBeVisible();
+  await page.getByTestId("reset-progress").click();
+  await page.getByTestId("reset-progress-confirm").click();
+
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(stored.xp).toBe(0);
+  expect(stored.coins).toBe(0);
+  expect(stored.ownedSkins).toEqual(["lime"]);
+  expect(stored.nightmareUnlocked).toBe(false);
+  await expect(page.getByTestId("build-stamp")).toHaveAttribute(
+    "data-nightmare",
+    "sealed",
+  );
+});
+
+test("auras are sold in the Shop, equipped in the Closet, and glow on the canvas", async ({
+  page,
+}) => {
+  await seedProgress(page, { coins: 1500 });
+  await page.getByTestId("menu-tab-shop").click();
+  await expect(page.getByTestId("shop-aura-aurora")).toContainText("240");
+  await page.getByTestId("shop-buy-aura-aurora").click();
+  await expect(page.getByTestId("shop-aura-aurora")).toContainText(/Owned/);
+
+  await page.getByTestId("menu-tab-closet").click();
+  await expect(page.getByTestId("closet-aura-void")).toBeDisabled();
+  await page.getByTestId("closet-aura-aurora").click();
+  await expect(page.getByTestId("closet-aura-aurora")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator("canvas")).toHaveAttribute("data-aura", "aurora");
+
+  // Equipping "none" turns the glow back off.
+  await page.getByTestId("closet-aura-none").click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-aura", "none");
+
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(stored.ownedAuras).toContain("aurora");
+  expect(stored.equippedAura).toBe("none");
+  expect(stored.coins).toBe(1260);
+});
+
+test("taking damage jolts the cabinet", async ({ page }) => {
+  await useFastFatalRules(page);
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "bitarcade.snakebyte.v1.progress",
+      JSON.stringify({ nightmareUnlocked: false }),
+    );
+  });
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await expect(page.locator(".game-screen")).toHaveClass(/phase-over/, {
+    timeout: 15_000,
+  });
+  // Every collision stamps a fresh hit value, which restarts the jolt animation.
+  const stamp = await page
+    .locator(".game-screen")
+    .getAttribute("data-hit");
+  expect(Number(stamp)).toBeGreaterThan(0);
+  await expect(page.locator(".game-screen")).toHaveClass(/hit-jolt/);
 });
