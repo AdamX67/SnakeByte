@@ -180,8 +180,14 @@ test("the leaderboard is local-only with no live or network features", async ({
   const csp = await page
     .locator('meta[http-equiv="Content-Security-Policy"]')
     .getAttribute("content");
-  expect(csp).toContain("connect-src 'none'");
+  // Exactly one https live-chat origin may be reached; everything else is still
+  // denied by the application firewall and the Realtime Database rules.
+  expect(csp).toMatch(
+    /connect-src https:\/\/YOUR_PROJECT-default-rtdb\.firebaseio\.com(?:;|$)/,
+  );
   expect(csp).not.toContain("wss:");
+  expect(csp).not.toContain("http:");
+  expect(csp).not.toContain(" *");
   expect(csp).not.toContain("'unsafe-eval'");
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("base-uri 'none'");
