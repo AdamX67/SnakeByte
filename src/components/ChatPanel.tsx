@@ -44,6 +44,8 @@ export function ChatPanel({
   worldStatus,
   onWorldSend,
   onOpenAccount,
+  canModerate = false,
+  onDeleteMessage,
 }: {
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -62,6 +64,9 @@ export function ChatPanel({
   onWorldSend: (input: { kind: "text" | "score"; text?: string; card?: ScoreCard }) => void;
   /** Sends the player to Settings to sign in. */
   onOpenAccount: () => void;
+  /** Only true when the database says so; the server re-checks the delete. */
+  canModerate?: boolean;
+  onDeleteMessage?: (id: string) => void;
 }) {
   const { t } = useI18n();
   const [draftText, setDraftText] = useState("");
@@ -346,6 +351,18 @@ export function ChatPanel({
                   </span>
                 ) : (
                   <span className="chat-line-text">{message.text}</span>
+                )}
+                {isWorld && canModerate && onDeleteMessage && (
+                  <button
+                    type="button"
+                    className="chat-line-delete"
+                    data-testid="chat-delete"
+                    aria-label={`Remove message from ${message.nick}`}
+                    title="Remove this message"
+                    onClick={() => onDeleteMessage(message.id)}
+                  >
+                    ✕
+                  </button>
                 )}
               </div>
             ))

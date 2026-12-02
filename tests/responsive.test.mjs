@@ -83,3 +83,18 @@ test("landscape phones collapse to one column", () => {
   assert.ok(rule, "landscape fit rule is present");
   assert.match(rule[1], /\.arcade-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 });
+
+test("the admin panel cannot push Settings off-screen", () => {
+  // The panel lists every rule field, so it is much taller than the account
+  // block it sits above. It must scroll inside its own box rather than grow the
+  // sidebar into the viewport edge on a short window.
+  const menu = readFileSync("src/styles/menu.css", "utf8");
+  const panel = /\.admin-panel\s*\{([^}]*)\}/.exec(menu);
+  assert.ok(panel, ".admin-panel rule is present");
+  const body = panel[1];
+  assert.match(body, /max-height:\s*min\([^)]*vh[^)]*\)/,
+    "panel height is capped in viewport units");
+  assert.match(body, /overflow-y:\s*auto/, "panel scrolls its own content");
+  assert.match(body, /overscroll-behavior:\s*contain/,
+    "scrolling the panel does not scroll the page behind it");
+});

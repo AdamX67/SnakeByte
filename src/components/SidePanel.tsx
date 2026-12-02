@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, LevelBars } from "./Icon";
 import { MODES, type Mode, type Phase } from "../game/engine";
 import { useI18n } from "../game/i18n";
@@ -50,6 +50,7 @@ export type MenuHandlers = {
   onRules: () => void;
   onSignIn: (email: string, password: string) => void;
   onSignOut: () => void;
+  onToggleAdmin: () => void;
 };
 
 type TabDef = { id: PanelTab; icon: "flag" | "coin" | "palette" | "sliders" };
@@ -146,6 +147,9 @@ export function SidePanel({
   accountEmail,
   accountStatus,
   accountMessage,
+  isAdmin,
+  showAdmin,
+  adminSlot,
   handlers,
 }: {
   tab: PanelTab;
@@ -166,6 +170,10 @@ export function SidePanel({
   accountEmail: string | null;
   accountStatus: AccountStatus;
   accountMessage: string | null;
+  isAdmin: boolean;
+  showAdmin: boolean;
+  /** The admin panel, rendered by the app so it can own its own state. */
+  adminSlot: ReactNode;
   handlers: MenuHandlers;
 }) {
   const { t } = useI18n();
@@ -1105,6 +1113,20 @@ export function SidePanel({
                 </button>
               </div>
             </div>
+            {isAdmin && (
+              <button
+                type="button"
+                className="settings-toggle"
+                style={{ marginTop: "10px", width: "100%", justifyContent: "center" }}
+                data-testid="admin-toggle"
+                aria-pressed={showAdmin}
+                onClick={handlers.onToggleAdmin}
+              >
+                <Icon name="lock" size={12} />
+                {showAdmin ? "Hide admin panel" : "Open admin panel"}
+              </button>
+            )}
+            {isAdmin && showAdmin && adminSlot}
             <AccountPanel
               email={accountEmail}
               status={accountStatus}

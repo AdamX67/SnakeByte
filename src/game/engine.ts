@@ -149,7 +149,7 @@ export class SnakeEngine {
   }
 
   get golden() {
-    return isGoldenApple(this.rules, this.apples);
+    return this.forceGolden || isGoldenApple(this.rules, this.apples);
   }
 
   setRules(rules: GameRules) {
@@ -275,6 +275,17 @@ export class SnakeEngine {
     if (this.particles.length > 96)
       this.particles.splice(0, this.particles.length - 96);
   }
+
+  /**
+   * God mode: a local, single-player convenience. When set, a collision bounces
+   * the snake instead of ending the run. It is deliberately a plain public field
+   * rather than a secret — every player already has devtools, and this affects
+   * only their own run.
+   */
+  invincible = false;
+
+  /** God mode: every apple counts as golden. Local, like `invincible`. */
+  forceGolden = false;
 
   private endRun(head: Point) {
     this.phase = "over";
@@ -416,6 +427,16 @@ export class SnakeEngine {
     );
 
     if (wallHit || bodyHit) {
+      if (this.invincible) {
+        // Bounce out of the collision without losing length or the run.
+        this.pendingGrowth = 0;
+        this.bounceFromCollision();
+        this.previous = this.snake.map((p) => ({ ...p }));
+        this.shake = Math.max(this.shake, 1.6);
+        this.flash = Math.max(this.flash, 0.06);
+        this.onEvent("wall");
+        return;
+      }
       this.recoverFromCollision(head);
       return;
     }

@@ -23,6 +23,8 @@ buildSync({
       export { LocalLeaderboardDialog } from "./src/components/LocalLeaderboardDialog.tsx";
       export { GameRulesDialog, canAutoCommit } from "./src/components/GameRulesDialog.tsx";
       export { ChatPanel } from "./src/components/ChatPanel.tsx";
+      export { AdminPanel } from "./src/components/AdminPanel.tsx";
+      export { DEFAULT_GOD_MODE, describeRuleChange, godModeRules, ADMIN_EMAILS } from "./src/game/admin.ts";
       export { I18nProvider } from "./src/game/i18n.ts";
       export { DEFAULT_GAME_RULES, normalizeGameRules } from "./src/game/rules.ts";
       export { prefersReducedMotion, subscribeReducedMotion } from "./src/game/motion.ts";
@@ -55,6 +57,11 @@ const {
   LocalLeaderboardDialog,
   GameRulesDialog,
   ChatPanel,
+  AdminPanel,
+  DEFAULT_GOD_MODE,
+  describeRuleChange,
+  godModeRules,
+  ADMIN_EMAILS,
   canAutoCommit,
   I18nProvider,
   DEFAULT_GAME_RULES,
@@ -302,8 +309,13 @@ test("GameRulesDialog renders all rule groups and canAutoCommit guards multi-dig
       onClose: () => {},
     }),
   );
-  for (const group of ["speed", "money", "length", "grace"]) {
+  for (const group of ["money", "length", "grace"]) {
     assert.match(html, new RegExp(`data-testid="rules-group-${group}"`));
+  }
+  // Speed is admin-only: ordinary players must not be able to change it here.
+  assert.doesNotMatch(html, /data-testid="rules-group-speed"/);
+  for (const id of ["rules-speedEasyMs", "rules-speedMediumMs", "rules-speedHardMs", "rules-speedRampPercent"]) {
+    assert.doesNotMatch(html, new RegExp(`data-testid="${id}"`));
   }
   assert.match(html, /data-testid="rules-active-label">Classic</);
 
@@ -569,4 +581,85 @@ test("ChatPanel collapses to a summary row without hiding the toggle", () => {
   assert.match(html, /id="live-chat-panel"[^>]*hidden/);
   assert.match(html, /aria-label="Expand live chat"/);
   assert.match(html, /chat-collapsed/);
+});
+
+/* ------------------------------------------------------------------ admin */
+
+test("AdminPanel offers god mode, admin-only speed, and a plain save", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(AdminPanel, {
+      rules: DEFAULT_GAME_RULES,
+      god: DEFAULT_GOD_MODE,
+      onRules: () => {},
+      onGod: () => {},
+      onClose: () => {},
+      busy: false,
+      message: null,
+    }),
+  );
+  assert.match(html, /data-testid="admin-panel"/);
+  // God mode is self-only and is described as such, not as a weapon.
+  assert.match(html, /data-testid="admin-god-invincible"/);
+  assert.match(html, /data-testid="admin-god-golden"/);
+  // Speed is editable here, and this is the only place it is editable.
+  for (const key of ["speedEasyMs", "speedMediumMs", "speedHardMs", "speedRampPercent"]) {
+    assert.match(html, new RegExp(`data-testid="admin-field-${key}"`));
+  }
+  assert.match(html, /data-testid="admin-save-rules"/);
+  assert.match(html, /data-testid="admin-reset-rules"/);
+});
+
+test("admin helpers keep god mode local and describe rule edits", () => {
+  assert.deepEqual([...ADMIN_EMAILS].sort(), [
+    "adamle11046@gmail.com",
+    "ryan160125@gmail.com",
+  ]);
+  assert.deepEqual(DEFAULT_GOD_MODE, { invincible: false, golden: false });
+
+  // God mode is a rules transform, not a network call: no client, no fetch.
+  const boosted = godModeRules(DEFAULT_GAME_RULES, { invincible: true, golden: false });
+  assert.equal(boosted.wallCost, 0);
+  assert.ok(boosted.wallGraceMs > DEFAULT_GAME_RULES.wallGraceMs);
+  // Without god mode the rules pass through untouched.
+  assert.deepEqual(godModeRules(DEFAULT_GAME_RULES, DEFAULT_GOD_MODE), DEFAULT_GAME_RULES);
+
+  assert.equal(describeRuleChange(DEFAULT_GAME_RULES, DEFAULT_GAME_RULES), "no rules changed");
+  assert.equal(
+    describeRuleChange(DEFAULT_GAME_RULES, { ...DEFAULT_GAME_RULES, speedEasyMs: 200 }),
+    "changed speedEasyMs",
+  );
+});
+
+test("ChatPanel shows a delete control only when the viewer can moderate", () => {
+  const worldMessages = [
+    { id: "remote-7", kind: "text", text: "hello", nick: "Ada", self: false },
+  ];
+  const base = {
+    collapsed: false,
+    onToggleCollapsed: () => {},
+    messages: [],
+    status: { state: "open" },
+    nickname: "Neo",
+    onNickname: () => {},
+    share: null,
+    onShared: () => {},
+    room: "world",
+    onRoom: () => {},
+    worldMessages,
+    worldStatus: { state: "live" },
+    onWorldSend: () => {},
+    onOpenAccount: () => {},
+  };
+  const player = renderToStaticMarkup(React.createElement(ChatPanel, base));
+  assert.match(player, /hello/);
+  assert.doesNotMatch(player, /data-testid="chat-delete"/);
+
+  const admin = renderToStaticMarkup(
+    React.createElement(ChatPanel, {
+      ...base,
+      canModerate: true,
+      onDeleteMessage: () => {},
+    }),
+  );
+  assert.match(admin, /data-testid="chat-delete"/);
 });

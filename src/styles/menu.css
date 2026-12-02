@@ -1549,3 +1549,136 @@
   font-size: 7.5px;
   line-height: 1.55;
 }
+
+/* ------------------------------------------------------------------ admin */
+
+.admin-panel {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #6a2f6a;
+  border-radius: 4px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, #4a1b5544, transparent 65%),
+    #120d16;
+  box-shadow: 0 0 16px #6a2f6f22;
+  font-family: var(--mono);
+  /* The panel is tall; cap it so it never pushes Settings off-screen. */
+  max-height: min(58vh, 430px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.admin-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-head .icon {
+  color: #c58cff;
+}
+
+.admin-head h2 {
+  flex: 1;
+  margin: 0;
+  color: #e3d3f2;
+  font-size: 8.5px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.admin-note,
+.admin-help {
+  margin: 6px 0 0;
+  color: #8d7f96;
+  font-size: 7.5px;
+  line-height: 1.55;
+}
+
+.admin-group {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid #2d2436;
+}
+
+.admin-group h3 {
+  margin: 0;
+  color: #d9c6e8;
+  font-size: 8px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.admin-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.admin-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.admin-field > span {
+  color: #a9b09f;
+  font-size: 7px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.admin-field input {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid #3a3f3c;
+  border-radius: 2px;
+  background: #0d0e11;
+  color: #dfe4da;
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.admin-field input:focus-visible {
+  outline: 2px solid #b07fd8;
+  outline-offset: 1px;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+/* A delete affordance only appears for admins in the world lobby. */
+.chat-line-delete {
+  margin-left: auto;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  color: #e08a7a;
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.chat-line-delete:hover,
+.chat-line-delete:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.chat-line {
+  align-items: baseline;
+}
