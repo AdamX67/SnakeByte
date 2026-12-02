@@ -1247,6 +1247,60 @@ test.describe("touch cabinet", () => {
     await page.getByRole("button", { name: "How to play" }).tap();
     await expect(page.getByRole("dialog")).toBeInViewport();
   });
+
+  /**
+   * Height is the constraint the width sweep above cannot see. A 1280x720 laptop
+   * is wide enough for a full-size field but not tall enough to show it, and a
+   * phone held sideways is worse. Both used to push the cabinet past the bottom
+   * of the viewport, so the field had to be scrolled to before Start was usable.
+   */
+  test("the cabinet fits the viewport height on short, short-wide, and landscape screens", async ({
+    page,
+  }) => {
+    const viewports = [
+      // Portrait: must keep working, unchanged.
+      { width: 320, height: 568, label: "iPhone SE" },
+      { width: 390, height: 844, label: "iPhone 12" },
+      // Short desktops: the case that was broken.
+      { width: 1280, height: 720, label: "720p laptop" },
+      { width: 1536, height: 864, label: "1536x864" },
+      // Phones held sideways.
+      { width: 844, height: 390, label: "landscape phone" },
+      { width: 667, height: 375, label: "landscape small" },
+      { width: 568, height: 320, label: "landscape tiny" },
+    ];
+
+    for (const { width, height, label } of viewports) {
+      await page.setViewportSize({ width, height });
+
+      // The page itself never overflows in either direction.
+      const overflow = await page.evaluate(() => ({
+        x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        y: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+      }));
+      expect(overflow.x, `${label}: horizontal overflow`).toBeLessThanOrEqual(1);
+      expect(overflow.y, `${label}: vertical overflow`).toBeLessThanOrEqual(1);
+
+      // The screen is inside the viewport and keeps the field's 30:18 ratio.
+      const screen = await page.locator(".game-screen").boundingBox();
+      const viewport = page.viewportSize()!;
+      expect(screen, `${label}: game screen is rendered`).not.toBeNull();
+      expect(screen!.y + screen!.height, `${label}: screen below the fold`).toBeLessThanOrEqual(
+        viewport.height + 1,
+      );
+      expect(screen!.width, `${label}: screen has zero width`).toBeGreaterThan(40);
+      expect(
+        screen!.width / screen!.height,
+        `${label}: field ratio drifted from 30:18`,
+      ).toBeCloseTo(30 / 18, 1);
+
+      // Start is reachable without scrolling — the whole point of the fix.
+      await expect(
+        page.getByRole("button", { name: "Start game", exact: true }),
+        `${label}: Start game must be in view`,
+      ).toBeInViewport();
+    }
+  });
 });
 
 test("language selector translates cabinet copy, mode soundtracks, and persists across reloads", async ({
