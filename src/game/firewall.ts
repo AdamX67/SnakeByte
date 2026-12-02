@@ -233,9 +233,22 @@ export function applyFirewallToEnvironment(
     guard(winRecord, "XMLHttpRequest", function () {
       deny("XMLHttpRequest");
     }) && ok;
+  // Chat is polled over `fetch`, so a socket is only needed if the client
+  // library opens one internally. It is allowed to the accounts origin and
+  // nowhere else, matching the CSP's single `connect-src` entry.
+  const OriginalWebSocket = winRecord.WebSocket as
+    | (new (url: string, protocols?: string | string[]) => WebSocket)
+    | undefined;
   ok =
-    guard(winRecord, "WebSocket", function () {
-      deny("WebSocket");
+    guard(winRecord, "WebSocket", function (this: unknown, ...args: unknown[]) {
+      const target = accountOriginOf(args[0]);
+      const socketOrigin = target.replace(/^ws/, "http");
+      if (socketOrigin === ACCOUNT_ORIGIN && OriginalWebSocket)
+        return new OriginalWebSocket(
+          String(args[0]),
+          args[1] as string | string[] | undefined,
+        );
+      return deny("WebSocket");
     }) && ok;
   ok =
     guard(winRecord, "EventSource", function () {

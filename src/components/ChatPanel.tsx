@@ -12,6 +12,7 @@ import {
   type ScoreCard,
 } from "../game/chat";
 import { sendChatMessage, type ChatStatus } from "../game/localChat";
+import type { RoomStatus } from "../game/roomChat";
 
 export type ShareTarget = ScoreCard | null;
 
@@ -19,6 +20,9 @@ const STATUS_COPY = {
   local: "statusLocal",
   error: "statusError",
 } as const;
+
+/** Which lobby the dock is showing. */
+export type ChatRoom = "device" | "world";
 
 /**
  * Live chat dock. Deliberately small: one collapsed row that shows status and
@@ -34,6 +38,12 @@ export function ChatPanel({
   onNickname,
   share,
   onShared,
+  room,
+  onRoom,
+  worldMessages,
+  worldStatus,
+  onWorldSend,
+  onOpenAccount,
 }: {
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -43,6 +53,15 @@ export function ChatPanel({
   onNickname: (nickname: string) => void;
   share: ShareTarget;
   onShared: () => void;
+  /** Which lobby is displayed. */
+  room: ChatRoom;
+  onRoom: (room: ChatRoom) => void;
+  /** The shared, signed-in-only lobby. */
+  worldMessages: ChatMessage[];
+  worldStatus: RoomStatus;
+  onWorldSend: (input: { kind: "text" | "score"; text?: string; card?: ScoreCard }) => void;
+  /** Sends the player to Settings to sign in. */
+  onOpenAccount: () => void;
 }) {
   const { t } = useI18n();
   const [draftText, setDraftText] = useState("");
@@ -56,8 +75,20 @@ export function ChatPanel({
   const lastSentAt = useRef({ text: 0, score: 0 });
   const seenCount = useRef(messages.length);
 
-  // Local chat is always available: it lives in this browser, not a server.
-  const configured = true;
+  // Device chat is always available; the world lobby needs a signed-in account.
+  const isWorld = room === "world";
+  const configured = isWorld ? worldStatus.state !== "signed-out" : true;
+  const shown = isWorld ? worldMessages : messages;
+  const statusCopy = isWorld
+    ? worldStatus.state === "live"
+      ? t.chat.statusWorldLive
+      : worldStatus.state === "connecting"
+        ? t.chat.statusConnecting
+        : worldStatus.state === "offline"
+          ? t.chat.statusOffline
+          : t.chat.statusWorldSignedOut
+    : t.chat[STATUS_COPY[status.state]];
+  const statusState = isWorld ? worldStatus.state : status.state;
 
   useEffect(() => {
     setNickDraft(nickname);
@@ -67,14 +98,14 @@ export function ChatPanel({
   // Auto-scroll when open; count new rows while collapsed.
   useEffect(() => {
     if (collapsed) {
-      setUnread(Math.max(0, messages.length - seenCount.current));
+      setUnread(Math.max(0, shown.length - seenCount.current));
       return;
     }
-    seenCount.current = messages.length;
+    seenCount.current = shown.length;
     setUnread(0);
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages, collapsed]);
+  }, [shown, collapsed]);
 
   const commitNickname = useCallback(() => {
     const clean = nickDraft.trim();
@@ -105,6 +136,11 @@ export function ChatPanel({
       lastSentAt.current.text = stamp;
       setDraftText("");
       setNotice(null);
+      if (isWorld) {
+        // The shared lobby is written by the account, not by this browser.
+        onWorldSend({ kind: "text", text });
+        return;
+      }
       const result = sendChatMessage(
         { kind: "text", nick: nickname, text },
         { now: stamp },
@@ -114,7 +150,7 @@ export function ChatPanel({
         setDraftText(text);
       }
     },
-    [draftText, nickname],
+    [draftText, nickname, isWorld, onWorldSend],
   );
 
   const shareScore = useCallback(() => {
@@ -131,6 +167,12 @@ export function ChatPanel({
     }
     lastSentAt.current.score = stamp;
     setNotice(null);
+    if (isWorld) {
+      onWorldSend({ kind: "score", card: share });
+      onShared();
+      setNotice("sharedNotice");
+      return;
+    }
     const result = sendChatMessage(
       { kind: "score", nick: nickname, card: share },
       { now: stamp },
@@ -139,16 +181,17 @@ export function ChatPanel({
       onShared();
       setNotice("sharedNotice");
     } else setNotice("sendFailed");
-  }, [share, nickname, onShared]);
+  }, [share, nickname, onShared, isWorld, onWorldSend]);
 
   return (
     <section
       className={`chat-dock ${collapsed ? "chat-collapsed" : "chat-open"}`}
       aria-label={t.chat.panelAria}
       data-testid="chat-dock"
-      data-state={status.state}
+      data-state={statusState}
       data-configured={configured ? "true" : "false"}
-      data-local="true"
+      data-local={isWorld ? "false" : "true"}
+      data-room={room}
     >
       <button
         type="button"
@@ -162,11 +205,11 @@ export function ChatPanel({
         <Icon name="chat" size={15} />
         <span className="chat-toggle-label">{t.chat.button}</span>
         <span
-          className={`chat-status chat-status-${status.state}`}
+          className={`chat-status chat-status-${statusState}`}
           data-testid="chat-status"
         >
           <i aria-hidden="true" />
-          {t.chat[STATUS_COPY[status.state]]}
+          {statusCopy}
         </span>
         {unread > 0 && (
           <span className="chat-unread" data-testid="chat-unread">
@@ -177,6 +220,27 @@ export function ChatPanel({
       </button>
 
       <div id="live-chat-panel" className="chat-body" hidden={collapsed}>
+        <div className="chat-lobbies" role="tablist" aria-label={t.chat.lobbyAria}>
+          {(
+            [
+              ["device", t.chat.lobbyDevice],
+              ["world", t.chat.lobbyWorld],
+            ] as [ChatRoom, string][]
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={room === id}
+              className={`chat-lobby ${room === id ? "active" : ""}`}
+              data-testid={`chat-lobby-${id}`}
+              onClick={() => onRoom(id)}
+            >
+              <Icon name={id === "world" ? "globe" : "disk"} size={11} />
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="chat-nick-row">
           {nickname && !editingNick ? (
             <>
@@ -226,7 +290,23 @@ export function ChatPanel({
           )}
         </div>
 
-        {status.state === "error" && (
+        {isWorld && worldStatus.state === "signed-out" && (
+          <div className="chat-empty chat-signin" role="status">
+            <Icon name="lock" size={16} />
+            <strong>{t.chat.signInToChat}</strong>
+            <p>{t.chat.signInToChatBody}</p>
+            <button
+              type="button"
+              className="chat-mini-button"
+              data-testid="chat-open-account"
+              onClick={onOpenAccount}
+            >
+              {t.chat.signInToChatCta}
+            </button>
+          </div>
+        )}
+
+        {!isWorld && status.state === "error" && (
           <div className="chat-empty chat-unconfigured" role="status">
             <strong>{t.chat.localTitle}</strong>
             <p>{t.chat.localBody}</p>
@@ -242,13 +322,16 @@ export function ChatPanel({
           aria-label={t.chat.title}
           data-testid="chat-log"
         >
-          {messages.length === 0 ? (
+          {shown.length === 0 ? (
             <div className="chat-empty">
               <Icon name="chat" size={18} />
-              <p>{t.chat.emptyTitle}</p>
+              <p>{isWorld ? t.chat.worldEmptyTitle : t.chat.emptyTitle}</p>
+              {isWorld && worldStatus.state === "live" && (
+                <p className="chat-empty-hint">{t.chat.worldEmptyBody}</p>
+              )}
             </div>
           ) : (
-            messages.map((message) => (
+            shown.map((message) => (
               <div
                 key={message.id}
                 className="chat-line"

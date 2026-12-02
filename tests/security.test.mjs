@@ -22,10 +22,12 @@ function directive(name) {
 
 test("CSP denies by default and allows no network or injection surface", () => {
   assert.deepEqual(directive("default-src"), ["'none'"]);
-  // Accounts are the single exception: the page may reach exactly one origin
-  // and nothing else. Chat stays local, so no other host is permitted.
+  // Accounts and the shared chat lobby are the single exception, and both use
+  // one host: HTTPS for REST, WSS in case the client opens Realtime. No other
+  // host may be reachable.
   assert.deepEqual(directive("connect-src"), [
     "https://lubgxdkteahfdyexxmph.supabase.co",
+    "wss://lubgxdkteahfdyexxmph.supabase.co",
   ]);
   assert.deepEqual(directive("object-src"), ["'none'"]);
   assert.deepEqual(directive("frame-src"), ["'none'"]);
@@ -40,13 +42,14 @@ test("CSP denies by default and allows no network or injection surface", () => {
   assert.deepEqual(directive("trusted-types"), ["'none'"]);
   assert.ok(!csp.includes("unsafe-eval"));
   assert.ok(!csp.includes("*"), "no wildcard host may appear in the CSP");
-  assert.ok(!/wss:|ws:|http:/i.test(csp), "no insecure or socket transport");
-  const remoteOrigins = [...csp.matchAll(/https:\/\/[^\s;']+/gi)].map((m) => m[0]);
-  assert.deepEqual(
-    remoteOrigins,
-    ["https://lubgxdkteahfdyexxmph.supabase.co"],
-    "the accounts origin is the only remote host allowed anywhere in the CSP",
+  assert.ok(!/\bws:|http:/i.test(csp), "no insecure transport");
+  const remoteOrigins = [...csp.matchAll(/(?:https|wss):\/\/[^\s;']+/gi)].map(
+    (m) => m[0],
   );
+  assert.deepEqual(remoteOrigins, [
+    "https://lubgxdkteahfdyexxmph.supabase.co",
+    "wss://lubgxdkteahfdyexxmph.supabase.co",
+  ], "one host, over TLS, is the only remote endpoint in the CSP");
   assert.ok(directive("script-src").includes("'self'"));
   assert.ok(directive("img-src").includes("'self'"));
   assert.ok(directive("img-src").includes("data:"));
@@ -91,7 +94,8 @@ test("source contains no dangerous injection or network primitives", () => {
         /\.(?:ts|tsx)$/.test(file) &&
         !file.endsWith("firewall.ts") &&
         !file.endsWith("account.ts") &&
-        !file.endsWith("syncPayload.ts"),
+        !file.endsWith("syncPayload.ts") &&
+        !file.endsWith("roomChat.ts"),
     )
     .map((file) => readFileSync(join("src", file), "utf8"))
     .join("\n");

@@ -102,6 +102,13 @@ import {
 } from "./game/controls";
 import { normalizeNickname, selectChatWindow, type ChatMessage, type ScoreCard } from "./game/chat";
 import { watchChatRoom, type ChatStatus } from "./game/localChat";
+import { getAccountClient } from "./game/account";
+import {
+  sendRoomMessage,
+  watchRoom,
+  type RoomStatus,
+} from "./game/roomChat";
+import type { ChatRoom } from "./components/ChatPanel";
 import {
   NIGHTMARE_UNLOCK_TAPS,
   applyLoadout,
@@ -165,6 +172,9 @@ export default function App() {
   const [chatNick, setChatNick] = useState(readChatNickname);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatStatus, setChatStatus] = useState<ChatStatus>({ state: "local" });
+  const [chatRoom, setChatRoom] = useState<ChatRoom>("device");
+  const [worldMessages, setWorldMessages] = useState<ChatMessage[]>([]);
+  const [worldStatus, setWorldStatus] = useState<RoomStatus>({ state: "signed-out" });
   const [chatShare, setChatShare] = useState<ShareTarget>(null);
   const [progress, setProgress] = useState(readProgress);
   const [account, setAccount] = useState<Account | null>(null);
@@ -317,6 +327,50 @@ export default function App() {
       setChatStatus({ state: "local" });
     };
   }, []);
+
+  /**
+   * The shared lobby. It only connects while the dock is open *and* an account
+   * exists, so a guest (or a collapsed dock) costs nothing: no timer, no
+   * requests, no socket.
+   */
+  useEffect(() => {
+    if (chatRoom !== "world" || chatOpen === false) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      const client = account ? await getAccountClient() : null;
+      if (cancelled) return;
+      stop = watchRoom(client, {
+        onStatus: setWorldStatus,
+        onMessages: setWorldMessages,
+      });
+    })();
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [chatRoom, chatOpen, account]);
+
+  const sendWorldMessage = useCallback(
+    (input: { kind: "text" | "score"; text?: string; card?: ScoreCard }) => {
+      void (async () => {
+        const client = await getAccountClient();
+        const result = await sendRoomMessage(client, {
+          kind: input.kind,
+          nick: chatNick.trim() || account?.email?.split("@")[0] || t.chat.worldNick,
+          text: input.text,
+          card: input.card,
+        });
+        if (!result.ok) {
+          setWorldStatus({
+            state: result.reason === "signed-out" ? "signed-out" : "offline",
+            message: "Reconnecting to the shared lobby…",
+          } as RoomStatus);
+        }
+      })();
+    },
+    [chatNick, account, t.chat.worldNick],
+  );
 
   // Offer a share card as soon as a run is finished (and keep it current).
   useEffect(() => {
@@ -880,6 +934,18 @@ export default function App() {
     },
     [],
   );
+
+  /** Sends the player to the account section when chat asks them to sign in. */
+  const openAccountSettings = useCallback(() => {
+    setTab("settings");
+    savePanelTab("settings");
+    // The scroll target may mount after the tab switch, so defer one frame.
+    window.setTimeout(() => {
+      document
+        .querySelector(".account-section")
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+  }, []);
 
   const changeTab = useCallback(
     (next: PanelTab) => {
@@ -1587,6 +1653,12 @@ export default function App() {
             }}
             messages={chatMessages}
             status={chatStatus}
+            room={chatRoom}
+            onRoom={setChatRoom}
+            worldMessages={worldMessages}
+            worldStatus={worldStatus}
+            onWorldSend={sendWorldMessage}
+            onOpenAccount={openAccountSettings}
             nickname={chatNick}
             onNickname={(value) => setChatNick(normalizeNickname(value))}
             share={chatShare}
