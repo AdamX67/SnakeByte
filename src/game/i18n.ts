@@ -466,6 +466,8 @@ export type Translations = {
     needCoins: string;
     purchased: (name: string) => string;
     notEnoughCoins: string;
+    colorLocked: string;
+    customColorLabel: string;
     powerUpSlots: (used: number, total: number) => string;
     closetTitle: string;
     closetSubtitle: string;
@@ -476,6 +478,9 @@ export type Translations = {
     backgroundMidnight: string;
     backgroundSunset: string;
     backgroundCandy: string;
+    backgroundBorealis: string;
+    backgroundLava: string;
+    backgroundCircuit: string;
     powerExtraGrace: string;
     powerExtraGraceNote: string;
     powerHeadStart: string;
@@ -1025,6 +1030,8 @@ const en: Translations = {
     needCoins: "Need more coins",
     purchased: (name) => `${name} purchased`,
     notEnoughCoins: "Not enough coins yet. Keep playing!",
+    colorLocked: "That colour comes with a skin. Buy it in the Shop first.",
+    customColorLabel: "Any colour",
     powerUpSlots: (used, total) => `${used} of ${total} slots used`,
     closetTitle: "Closet",
     closetSubtitle: "Pick the look you take into the arcade.",
@@ -1035,6 +1042,9 @@ const en: Translations = {
     backgroundMidnight: "Midnight",
     backgroundSunset: "Sunset",
     backgroundCandy: "Candy",
+    backgroundBorealis: "Borealis",
+    backgroundLava: "Lava",
+    backgroundCircuit: "Circuit",
     powerExtraGrace: "Extra Grace",
     powerExtraGraceNote: "Adds 0.6s of recoverable wall grace.",
     powerHeadStart: "Head Start",
@@ -1634,6 +1644,8 @@ const zhTW: Translations = {
     needCoins: "金幣不足",
     purchased: (name) => `已購買 ${name}`,
     notEnoughCoins: "金幣還不夠，再玩一下吧！",
+    colorLocked: "這個顏色要購買對應造型才能使用，請先到商店購買。",
+    customColorLabel: "自訂顏色",
     powerUpSlots: (used, total) => `已使用 ${used} / ${total} 個欄位`,
     closetTitle: "衣櫥",
     closetSubtitle: "挑選你要帶進機台的造型。",
@@ -1644,6 +1656,9 @@ const zhTW: Translations = {
     backgroundMidnight: "午夜",
     backgroundSunset: "夕陽",
     backgroundCandy: "糖果",
+    backgroundBorealis: "極光",
+    backgroundLava: "熔岩",
+    backgroundCircuit: "電路",
     powerExtraGrace: "額外寬容",
     powerExtraGraceNote: "增加 0.6 秒可恢復的撞牆寬容時間。",
     powerHeadStart: "搶先起步",
@@ -2243,6 +2258,8 @@ const ja: Translations = {
     needCoins: "コイン不足",
     purchased: (name) => `${name} を購入しました`,
     notEnoughCoins: "まだコインが足りません。プレイを続けよう！",
+    colorLocked: "この色はスキンを買うと使えます。まずショップで購入してください。",
+    customColorLabel: "カスタムカラー",
     powerUpSlots: (used, total) => `${used} / ${total} スロット使用中`,
     closetTitle: "クローゼット",
     closetSubtitle: "アーケードに持ち込む見た目を選ぼう。",
@@ -2253,6 +2270,9 @@ const ja: Translations = {
     backgroundMidnight: "真夜中",
     backgroundSunset: "夕焼け",
     backgroundCandy: "キャンディ",
+    backgroundBorealis: "オーロラ",
+    backgroundLava: "溶岩",
+    backgroundCircuit: "回路",
     powerExtraGrace: "追加グレース",
     powerExtraGraceNote: "壁際の猶予が 0.6 秒増える。",
     powerHeadStart: "ヘッドスタート",
@@ -2852,6 +2872,8 @@ const ko: Translations = {
     needCoins: "코인 부족",
     purchased: (name) => `${name} 구매 완료`,
     notEnoughCoins: "코인이 부족합니다. 계속 플레이하세요!",
+    colorLocked: "이 색은 스킨을 사야 쓸 수 있어요. 상점에서 먼저 구매하세요.",
+    customColorLabel: "사용자 색상",
     powerUpSlots: (used, total) => `${total}칸 중 ${used}칸 사용`,
     closetTitle: "옷장",
     closetSubtitle: "아케이드에 들고 갈 모습을 고르세요.",
@@ -2862,6 +2884,9 @@ const ko: Translations = {
     backgroundMidnight: "자정",
     backgroundSunset: "노을",
     backgroundCandy: "캔디",
+    backgroundBorealis: "오로라",
+    backgroundLava: "용암",
+    backgroundCircuit: "회로",
     powerExtraGrace: "추가 유예",
     powerExtraGraceNote: "벽 유예 시간이 0.6초 늘어납니다.",
     powerHeadStart: "헤드 스타트",
@@ -3463,6 +3488,8 @@ const es: Translations = {
     needCoins: "Faltan monedas",
     purchased: (name) => `${name} comprado`,
     notEnoughCoins: "Aún no tienes monedas suficientes. ¡Sigue jugando!",
+    colorLocked: "Ese color viene con una piel. Cómprala en la tienda.",
+    customColorLabel: "Color libre",
     powerUpSlots: (used, total) => `${used} de ${total} espacios usados`,
     closetTitle: "Vestuario",
     closetSubtitle: "Elige el aspecto con el que entras a la sala.",
@@ -3473,6 +3500,9 @@ const es: Translations = {
     backgroundMidnight: "Medianoche",
     backgroundSunset: "Atardecer",
     backgroundCandy: "Caramelo",
+    backgroundBorealis: "Aurora",
+    backgroundLava: "Lava",
+    backgroundCircuit: "Circuito",
     powerExtraGrace: "Gracia extra",
     powerExtraGraceNote: "Añade 0,6 s de margen recuperable.",
     powerHeadStart: "Ventaja inicial",
@@ -4074,6 +4104,8 @@ const fr: Translations = {
     needCoins: "Pièces insuffisantes",
     purchased: (name) => `${name} acheté`,
     notEnoughCoins: "Pas encore assez de pièces. Continuez à jouer !",
+    colorLocked: "Cette couleur vient avec une peau. Achetez-la dans la boutique.",
+    customColorLabel: "Couleur libre",
     powerUpSlots: (used, total) => `${used} emplacements sur ${total} utilisés`,
     closetTitle: "Garde-robe",
     closetSubtitle: "Choisissez le look qui entre dans la salle.",
@@ -4084,6 +4116,9 @@ const fr: Translations = {
     backgroundMidnight: "Minuit",
     backgroundSunset: "Coucher de soleil",
     backgroundCandy: "Bonbon",
+    backgroundBorealis: "Aurore",
+    backgroundLava: "Lave",
+    backgroundCircuit: "Circuit",
     powerExtraGrace: "Grâce supplémentaire",
     powerExtraGraceNote: "Ajoute 0,6 s de marge récupérable.",
     powerHeadStart: "Départ avancé",
@@ -4685,6 +4720,8 @@ const de: Translations = {
     needCoins: "Zu wenig Münzen",
     purchased: (name) => `${name} gekauft`,
     notEnoughCoins: "Noch nicht genug Münzen. Weiterspielen!",
+    colorLocked: "Diese Farbe gehört zu einem Skin. Kaufe ihn zuerst im Shop.",
+    customColorLabel: "Freie Farbe",
     powerUpSlots: (used, total) => `${used} von ${total} Plätzen belegt`,
     closetTitle: "Garderobe",
     closetSubtitle: "Wähle den Look, mit dem du in die Halle gehst.",
@@ -4695,6 +4732,9 @@ const de: Translations = {
     backgroundMidnight: "Mitternacht",
     backgroundSunset: "Sonnenuntergang",
     backgroundCandy: "Bonbon",
+    backgroundBorealis: "Polarlicht",
+    backgroundLava: "Lava",
+    backgroundCircuit: "Schaltkreis",
     powerExtraGrace: "Extra Gnade",
     powerExtraGraceNote: "Gibt 0,6 s zusätzliche Wandgnade.",
     powerHeadStart: "Vorsprung",
@@ -5296,6 +5336,8 @@ const pt: Translations = {
     needCoins: "Moedas insuficientes",
     purchased: (name) => `${name} comprado`,
     notEnoughCoins: "Ainda não há moedas suficientes. Continue jogando!",
+    colorLocked: "Essa cor vem com uma pele. Compre na loja primeiro.",
+    customColorLabel: "Cor livre",
     powerUpSlots: (used, total) => `${used} de ${total} espaços usados`,
     closetTitle: "Guarda-roupa",
     closetSubtitle: "Escolha o visual que entra no fliperama.",
@@ -5306,6 +5348,9 @@ const pt: Translations = {
     backgroundMidnight: "Meia-noite",
     backgroundSunset: "Pôr do sol",
     backgroundCandy: "Doce",
+    backgroundBorealis: "Aurora",
+    backgroundLava: "Lava",
+    backgroundCircuit: "Circuito",
     powerExtraGrace: "Graça extra",
     powerExtraGraceNote: "Adiciona 0,6 s de margem recuperável.",
     powerHeadStart: "Largada",

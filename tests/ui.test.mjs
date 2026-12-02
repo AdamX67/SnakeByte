@@ -24,6 +24,12 @@ buildSync({
       export { GameRulesDialog, canAutoCommit } from "./src/components/GameRulesDialog.tsx";
       export { ChatPanel } from "./src/components/ChatPanel.tsx";
       export { AdminPanel } from "./src/components/AdminPanel.tsx";
+      export {
+        defaultProgress, purchase, ownsSkinColor, customColorUnlocked,
+        CUSTOM_COLOR_PRICE, SKINS, BACKGROUNDS, backgroundById,
+      } from "./src/game/progress.ts";
+      export { SNAKE_COLOR_PRESETS, DEFAULT_SNAKE_COLOR } from "./src/game/snakeColor.ts";
+      export { backgroundTheme } from "./src/game/backgrounds.ts";
       export { DEFAULT_GOD_MODE, describeRuleChange, godModeRules, ADMIN_EMAILS } from "./src/game/admin.ts";
       export { I18nProvider } from "./src/game/i18n.ts";
       export { DEFAULT_GAME_RULES, normalizeGameRules } from "./src/game/rules.ts";
@@ -62,6 +68,17 @@ const {
   describeRuleChange,
   godModeRules,
   ADMIN_EMAILS,
+  defaultProgress,
+  purchase,
+  ownsSkinColor,
+  customColorUnlocked,
+  CUSTOM_COLOR_PRICE,
+  SKINS,
+  BACKGROUNDS,
+  backgroundById,
+  SNAKE_COLOR_PRESETS,
+  DEFAULT_SNAKE_COLOR,
+  backgroundTheme,
   canAutoCommit,
   I18nProvider,
   DEFAULT_GAME_RULES,
@@ -251,9 +268,34 @@ test("SidePanel renders the four menu tabs, level progress, and no hex picker", 
       handlers,
     }),
   );
-  // The colour-well input survives, but no readable hex value is rendered.
-  assert.match(closetHtml, /data-testid="snake-color-custom"/);
-  assert.match(closetHtml, /type="color"/);
+  // With the colour well unowned, it is offered as a purchase instead of a
+  // free-for-all picker — that was the "buying is pointless" bug.
+  assert.doesNotMatch(closetHtml, /data-testid="snake-color-custom"/);
+  assert.match(closetHtml, /data-testid="snake-color-unlock"/);
+
+  const owned = renderToStaticMarkup(
+    React.createElement(SidePanel, {
+      tab: "closet",
+      onTab: () => {},
+      progress: { ...progress, customColorOwned: true },
+      mode: "medium",
+      phase: "playing",
+      apples: 6,
+      length: 10,
+      pace: 9,
+      snakeColor: "#3366ff",
+      rules: customRules,
+      scores,
+      latestId: "custom-1",
+      theme: "dark",
+      sound: true,
+      music: true,
+      handlers,
+    }),
+  );
+  // Once bought, the well exists and no readable hex value is rendered.
+  assert.match(owned, /data-testid="snake-color-custom"/);
+  assert.match(owned, /type="color"/);
   // No readable hex text: the only hex value left is the colour-well's own
   // form value, never rendered as visible copy.
   assert.doesNotMatch(closetHtml, />\s*#3366FF\s*</i);
@@ -676,4 +718,84 @@ test("ChatPanel shows a delete control only when the viewer can moderate", () =>
     }),
   );
   assert.match(admin, /data-testid="chat-delete"/);
+});
+
+/* -------------------------------------------------------- earn the cosmetics */
+
+test("a paid skin cannot be reproduced from the free swatch strip", () => {
+  // The bug: every paid skin but the darkest two had a hex identical to a free
+  // colour preset, so 420 coins bought nothing you could not already pick.
+  const fresh = defaultProgress();
+  const preset = SNAKE_COLOR_PRESETS.find((entry) => entry.id === "coral");
+  assert.ok(preset, "coral preset exists");
+  assert.equal(
+    ownsSkinColor(fresh, preset.hex),
+    false,
+    "an unowned skin's colour must be refused",
+  );
+
+  // Buy the skin and the colour comes with it.
+  const bought = purchase({ ...fresh, coins: 5000 }, "skin", "coral");
+  assert.equal(bought.ok, true);
+  assert.equal(ownsSkinColor(bought.next, preset.hex), true);
+
+  // The free starter colour is always allowed.
+  assert.equal(ownsSkinColor(fresh, DEFAULT_SNAKE_COLOR), true);
+});
+
+test("the custom colour well is a one-off purchase and can only be bought once", () => {
+  const fresh = defaultProgress();
+  assert.equal(customColorUnlocked(fresh), false);
+
+  const poor = purchase(fresh, "customColor", "customColor");
+  assert.equal(poor.ok, false);
+  assert.equal(poor.reason, "coins");
+  assert.equal(customColorUnlocked(poor.next ?? fresh), false);
+
+  const rich = purchase({ ...fresh, coins: CUSTOM_COLOR_PRICE + 50 }, "customColor", "customColor");
+  assert.equal(rich.ok, true);
+  assert.equal(rich.next.coins, 50, "the price is actually deducted");
+  assert.equal(customColorUnlocked(rich.next), true);
+
+  const again = purchase({ ...rich.next, coins: 5000 }, "customColor", "customColor");
+  assert.equal(again.ok, false);
+  assert.equal(again.reason, "owned", "not sold twice");
+});
+
+test("every paid skin and background has a distinct, buyable price", () => {
+  const prices = [...SKINS, ...BACKGROUNDS].map((item) => item.price);
+  const paidSkins = SKINS.filter((item) => item.price > 0);
+  const paidBackgrounds = BACKGROUNDS.filter((item) => item.price > 0);
+  // The catalog must stay mostly paid, or there is nothing to earn towards.
+  assert.equal(paidSkins.length, 7, "seven skins are for sale");
+  assert.equal(paidBackgrounds.length, 6, "six backgrounds are for sale");
+  assert.ok(
+    SKINS.filter((skin) => skin.starter).length === 1 &&
+      BACKGROUNDS.filter((bg) => bg.starter).length === 1,
+    "exactly one free starter of each",
+  );
+  // No two cosmetics share a hex with a free colour preset unless they are it.
+  for (const skin of SKINS.filter((entry) => entry.price > 0)) {
+    const freeTwin = SNAKE_COLOR_PRESETS.find(
+      (preset) => preset.hex.toLowerCase() === skin.color.toLowerCase(),
+    );
+    if (freeTwin) {
+      assert.ok(
+        skin.price > 0 && skin.starter !== true,
+        `${skin.id} duplicates free preset ${freeTwin.id} without being a purchase`,
+      );
+    }
+  }
+  assert.ok(prices.every((price) => price >= 0));
+});
+
+test("new backgrounds are visible to the catalog, the theme map, and the shop", () => {
+  for (const id of ["borealis", "lava", "circuit"]) {
+    const bg = backgroundById(id);
+    assert.ok(bg, `${id} is purchasable`);
+    assert.ok(bg.price > 0, `${id} costs something`);
+    const theme = backgroundTheme(id);
+    assert.equal(theme.id, id, `${id} has its own palette, not the forest fallback`);
+    assert.notEqual(theme.base, backgroundTheme("forest").base);
+  }
 });

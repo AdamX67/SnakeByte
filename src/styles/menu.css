@@ -468,6 +468,58 @@
   box-shadow: inset 0 0 12px #7aa2ff44;
 }
 
+.mini-borealis {
+  background-color: #082026;
+  box-shadow: inset 0 0 12px #4fd1b555;
+}
+
+.mini-lava {
+  background-color: #26100a;
+  box-shadow: inset 0 0 12px #ff7a4555;
+}
+
+.mini-circuit {
+  background-color: #0e141b;
+  box-shadow: inset 0 0 12px #57e39b55;
+}
+
+.tile-borealis { border-color: #2f7f78; }
+.tile-lava { border-color: #7a3418; }
+.tile-circuit { border-color: #2d6b5a; }
+
+/* A colour you have not earned yet reads as locked, not just dim. */
+.snake-swatch.locked {
+  opacity: 0.42;
+  filter: grayscale(0.55);
+  cursor: not-allowed;
+}
+
+.snake-swatch.locked .icon {
+  color: #c9c8c2;
+}
+
+/* The colour-well unlock reads as a purchase rather than a control. */
+.custom-color-buy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 8px;
+  border: 1px dashed #4a4433;
+  border-radius: 4px;
+  background: #17150f;
+  color: #e5d9a8;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.03em;
+}
+
+.custom-color-buy:hover:not(:disabled) {
+  border-color: #8a7c4a;
+  color: #fff3c4;
+}
+
 .mini-sunset {
   background-color: #241521;
   box-shadow: inset 0 0 12px #ffa07a44;
@@ -1736,4 +1788,124 @@
   font-family: var(--mono);
   font-size: 8.5px;
   line-height: 1.5;
+}
+
+/* ------------------------------------------------------------- jelly press */
+
+/*
+ * Buttons in the arcade are physical things, so they answer like them: a small
+ * squash on press and a spring back on release. `--jelly` is the shared timing
+ * so the whole cabinet feels like one machine.
+ *
+ * Pointer-driven only, and killed entirely under reduced-motion below.
+ */
+:root {
+  --jelly: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.settings-toggle,
+.settings-subtab,
+.menu-tab,
+.preset-button,
+.shop-buy,
+.shop-owned,
+.danger-button,
+.custom-color-buy,
+.rules-done,
+.rules-reset,
+.text-action,
+.nightmare-switch {
+  transition:
+    transform 260ms var(--jelly),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+  will-change: transform;
+}
+
+/* Held down: compress, like a dome switch. */
+.settings-toggle:active:not(:disabled),
+.settings-subtab:active:not(:disabled),
+.menu-tab:active:not(:disabled),
+.preset-button:active:not(:disabled),
+.shop-buy:active:not(:disabled),
+.danger-button:active:not(:disabled),
+.custom-color-buy:active:not(:disabled),
+.rules-done:active:not(:disabled),
+.rules-reset:active:not(:disabled),
+.text-action:active:not(:disabled),
+.nightmare-switch:active:not(:disabled) {
+  transform: scale(0.94, 0.9);
+  transition-duration: 60ms;
+}
+
+/* The big primary button gets a fuller squish, since it is the one people hit. */
+.arcade-button {
+  transition:
+    transform 300ms var(--jelly),
+    box-shadow 140ms ease,
+    background-color 160ms ease;
+}
+
+.arcade-button:active:not(:disabled) {
+  transform: translateY(3px) scale(0.965, 0.93);
+  box-shadow:
+    0 1px 0 #557c39,
+    0 2px 0 #101b1e66;
+  transition-duration: 70ms;
+}
+
+/*
+ * A tap that lands is a ripple outward from the button face. Optional and
+ * decorative: buttons that opt in with `.jelly-pop` get the bounce back.
+ */
+@keyframes jelly-pop {
+  0% { transform: scale(0.94, 0.9); }
+  45% { transform: scale(1.045, 1.03); }
+  70% { transform: scale(0.985, 0.99); }
+  100% { transform: scale(1); }
+}
+
+.settings-toggle.jelly-pop,
+.settings-subtab.jelly-pop,
+.shop-buy.jelly-pop,
+.custom-color-buy.jelly-pop {
+  animation: jelly-pop 380ms var(--jelly);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-toggle,
+  .settings-subtab,
+  .menu-tab,
+  .preset-button,
+  .shop-buy,
+  .shop-owned,
+  .danger-button,
+  .custom-color-buy,
+  .rules-done,
+  .rules-reset,
+  .text-action,
+  .nightmare-switch,
+  .arcade-button {
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+
+  .settings-toggle:active:not(:disabled),
+  .settings-subtab:active:not(:disabled),
+  .menu-tab:active:not(:disabled),
+  .preset-button:active:not(:disabled),
+  .shop-buy:active:not(:disabled),
+  .danger-button:active:not(:disabled),
+  .custom-color-buy:active:not(:disabled),
+  .rules-done:active:not(:disabled),
+  .rules-reset:active:not(:disabled),
+  .text-action:active:not(:disabled),
+  .nightmare-switch:active:not(:disabled),
+  .arcade-button:active:not(:disabled) {
+    transform: none;
+  }
+
+  .jelly-pop {
+    animation: none;
+  }
 }

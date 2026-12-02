@@ -128,7 +128,14 @@ export const SKINS: readonly Skin[] = [
   { id: "midnight", price: 980, color: "#2f3f74", style: "shadow" },
 ] as const;
 
-export type BackgroundId = "forest" | "midnight" | "sunset" | "candy";
+export type BackgroundId =
+  | "forest"
+  | "midnight"
+  | "sunset"
+  | "candy"
+  | "borealis"
+  | "lava"
+  | "circuit";
 
 export type Background = {
   id: BackgroundId;
@@ -141,6 +148,10 @@ export const BACKGROUNDS: readonly Background[] = [
   { id: "midnight", price: 200 },
   { id: "sunset", price: 360 },
   { id: "candy", price: 520 },
+  // Later additions, each a visibly different palette rather than a retint.
+  { id: "borealis", price: 700 },
+  { id: "lava", price: 880 },
+  { id: "circuit", price: 1100 },
 ] as const;
 
 /**
@@ -222,6 +233,8 @@ export type Progress = {
     bestSurvivalMs: number;
   };
   ownedSkins: string[];
+  /** The custom colour well is bought once; absent means not owned. */
+  customColorOwned?: boolean;
   ownedBackgrounds: BackgroundId[];
   ownedPowerUps: PowerUpId[];
   ownedAuras: AuraId[];
@@ -255,6 +268,7 @@ export function defaultProgress(): Progress {
       bestSurvivalMs: 0,
     },
     ownedSkins: SKINS.filter((skin) => skin.starter).map((skin) => skin.id),
+    customColorOwned: false,
     ownedBackgrounds: BACKGROUNDS.filter((bg) => bg.starter).map((bg) => bg.id),
     ownedPowerUps: [],
     ownedAuras: AURAS.filter((aura) => aura.starter).map((aura) => aura.id),
@@ -363,6 +377,7 @@ export function normalizeProgress(value: unknown): Progress {
       ),
     },
     ownedSkins,
+    customColorOwned: raw.customColorOwned === true,
     ownedBackgrounds,
     ownedPowerUps,
     ownedAuras,
@@ -463,10 +478,24 @@ export type PurchaseResult =
   | { ok: true; next: Progress }
   | { ok: false; reason: "unknown" | "owned" | "coins" };
 
-export type PurchaseKind = "skin" | "background" | "powerUp" | "aura";
+export type PurchaseKind =
+  | "skin"
+  | "background"
+  | "powerUp"
+  | "aura"
+  | "customColor";
 
 /** Buys a shop item and adds it to the closet inventory. */
 export function purchase(progress: Progress, kind: PurchaseKind, id: string): PurchaseResult {
+  // The colour well is not a catalog entry, so it is handled before the lookup.
+  if (kind === "customColor") {
+    if (customColorUnlocked(progress)) return { ok: false, reason: "owned" };
+    if (progress.coins < CUSTOM_COLOR_PRICE) return { ok: false, reason: "coins" };
+    return {
+      ok: true,
+      next: unlockCustomColor(progress) as Progress,
+    };
+  }
   const catalog =
     kind === "skin"
       ? SKINS.find((item) => item.id === id)
@@ -504,6 +533,43 @@ export function purchase(progress: Progress, kind: PurchaseKind, id: string): Pu
         : (progress.ownedAuras ?? ["none"]),
   };
   return { ok: true, next };
+}
+
+/**
+ * Whether a colour may be painted on the snake.
+ *
+ * A colour is earned by owning its skin. The free swatch strip used to offer the
+ * same eight hexes as the shop, so every paid skin but the darkest two could be
+ * reproduced for nothing — which made buying them pointless. Colour now follows
+ * ownership, and the cases that are not a skin at all (the arbitrary custom
+ * colour and the free starter) are handled by `customColorUnlocked` and the
+ * starter skin respectively.
+ */
+export function ownsSkinColor(progress: Progress, hex: string): boolean {
+  const normalized = hex.toLowerCase();
+  return SKINS.some(
+    (skin) =>
+      skin.color.toLowerCase() === normalized &&
+      progress.ownedSkins.includes(skin.id),
+  );
+}
+
+/** The custom colour well is a one-off purchase, not a free-for-all. */
+export const CUSTOM_COLOR_PRICE = 700;
+
+export function customColorUnlocked(progress: Progress): boolean {
+  return progress.customColorOwned === true;
+}
+
+/** Grants the colour well. Returns the updated progress, or `null` if unaffordable. */
+export function unlockCustomColor(progress: Progress): Progress | null {
+  if (progress.customColorOwned) return progress;
+  if (progress.coins < CUSTOM_COLOR_PRICE) return null;
+  return {
+    ...progress,
+    coins: progress.coins - CUSTOM_COLOR_PRICE,
+    customColorOwned: true,
+  };
 }
 
 export function equipSkin(progress: Progress, id: string): Progress {

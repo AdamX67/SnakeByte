@@ -10,6 +10,11 @@ import {
   type GameRules,
 } from "../game/rules";
 import { DEFAULT_SNAKE_COLOR, SNAKE_COLOR_PRESETS } from "../game/snakeColor";
+import {
+  CUSTOM_COLOR_PRICE,
+  customColorUnlocked,
+  ownsSkinColor,
+} from "../game/progress";
 import { AccountPanel, type AccountStatus } from "./AccountPanel";
 import {
   ACHIEVEMENTS,
@@ -39,7 +44,10 @@ export type MenuHandlers = {
   onEquipBackground: (id: BackgroundId) => void;
   onTogglePowerUp: (id: PowerUpId) => void;
   onEquipAura: (id: AuraId) => void;
-  onBuy: (kind: "skin" | "background" | "powerUp" | "aura", id: string) => void;
+  onBuy: (
+    kind: "skin" | "background" | "powerUp" | "aura" | "customColor",
+    id: string,
+  ) => void;
   onOpenScores: () => void;
   onToggleNightmare: (enabled: boolean) => void;
   onResetProgress: () => void;
@@ -87,6 +95,12 @@ function backgroundName(t: ReturnType<typeof useI18n>["t"], id: string) {
       return t.menu.backgroundSunset;
     case "candy":
       return t.menu.backgroundCandy;
+    case "borealis":
+      return t.menu.backgroundBorealis;
+    case "lava":
+      return t.menu.backgroundLava;
+    case "circuit":
+      return t.menu.backgroundCircuit;
     default:
       return t.menu.backgroundForest;
   }
@@ -826,19 +840,29 @@ export function SidePanel({
               <div className="color-swatches" role="group" aria-label={t.side.presetsAria}>
                 {SNAKE_COLOR_PRESETS.map((preset) => {
                   const selected = preset.hex === snakeColor;
+                  // A colour is earned with its skin; an unowned one is shown
+                  // locked rather than silently free.
+                  const owned = ownsSkinColor(progress, preset.hex);
                   const localizedName = t.colors[preset.id as keyof typeof t.colors];
                   return (
                     <button
                       key={preset.id}
                       type="button"
-                      className={`snake-swatch swatch-${preset.id} ${selected ? "selected" : ""}`}
+                      className={`snake-swatch swatch-${preset.id} ${selected ? "selected" : ""} ${owned ? "" : "locked"}`}
                       aria-pressed={selected}
-                      aria-label={t.side.swatchAria(localizedName)}
-                      title={localizedName}
+                      aria-disabled={!owned}
+                      aria-label={
+                        owned
+                          ? t.side.swatchAria(localizedName)
+                          : `${localizedName} — buy this skin`
+                      }
+                      title={owned ? localizedName : `${localizedName} — locked`}
                       data-testid={`snake-color-${preset.id}`}
-                      onClick={() => handlers.onSnakeColor(preset.hex)}
+                      data-locked={owned ? "false" : "true"}
+                      onClick={() => owned && handlers.onSnakeColor(preset.hex)}
                     >
                       {selected && <Icon name="check" size={10} />}
+                      {!owned && <Icon name="lock" size={9} />}
                       <span className="sr-only">{localizedName}</span>
                     </button>
                   );
@@ -858,6 +882,7 @@ export function SidePanel({
                   {t.side.resetLabel}
                 </button>
               </div>
+              {customColorUnlocked(progress) ? (
               <div className={`color-custom-row ${snakeColor !== activeSkin.color ? "custom-active" : ""}`}>
                 <label className="color-well-label">
                   <input
@@ -878,6 +903,17 @@ export function SidePanel({
                   <span className="custom-label">{t.side.customLabel}</span>
                 </label>
               </div>
+              ) : (
+              <button
+                type="button"
+                className="custom-color-buy"
+                data-testid="snake-color-unlock"
+                onClick={() => handlers.onBuy("customColor", "customColor")}
+              >
+                <Icon name="lock" size={11} />
+                Any colour — {CUSTOM_COLOR_PRICE} coins
+              </button>
+              )}
             </fieldset>
 
             <fieldset className="closet-group">
