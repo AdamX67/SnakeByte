@@ -350,6 +350,19 @@ export type Translations = {
     sendFailed: string;
     newMessages: (count: number) => string;
     you: string;
+    lobbyDevice: string;
+    lobbyWorld: string;
+    lobbyAria: string;
+    statusWorldLive: string;
+    statusConnecting: string;
+    statusOffline: string;
+    statusWorldSignedOut: string;
+    signInToChat: string;
+    signInToChatBody: string;
+    signInToChatCta: string;
+    worldNick: string;
+    worldEmptyTitle: string;
+    worldEmptyBody: string;
   };
   leaderboard: {
     title: string;
@@ -802,6 +815,20 @@ const en: Translations = {
     sendFailed: "Message failed. Check your connection.",
     newMessages: (count) => `${count} new`,
     you: "You",
+    lobbyDevice: "This device",
+    lobbyWorld: "World",
+    lobbyAria: "Choose a lobby",
+    statusWorldLive: "Live",
+    statusConnecting: "Connecting…",
+    statusOffline: "Reconnecting",
+    statusWorldSignedOut: "Sign in",
+    signInToChat: "Sign in to chat with everyone",
+    signInToChatBody:
+      "The world lobby connects players anywhere in the world. Sign in with an email account to join — your nickname comes from your account.",
+    signInToChatCta: "Open account settings",
+    worldNick: "You",
+    worldEmptyTitle: "The world lobby is quiet",
+    worldEmptyBody: "Say hello — anyone playing Snakebyte can read it.",
   },
   leaderboard: {
     title: "Leaderboard",
@@ -1397,6 +1424,20 @@ const zhTW: Translations = {
     sendFailed: "訊息送出失敗，請檢查網路。",
     newMessages: (count) => `${count} 則新訊息`,
     you: "你",
+    lobbyDevice: "本機",
+    lobbyWorld: "世界",
+    lobbyAria: "選擇聊天室",
+    statusWorldLive: "連線中",
+    statusConnecting: "連線中…",
+    statusOffline: "重新連線",
+    statusWorldSignedOut: "登入",
+    signInToChat: "登入後與全世界的玩家聊天",
+    signInToChatBody:
+      "世界聊天室可以連線到世界各地的玩家。用電子郵件帳號登入即可加入，暱稱會沿用你的帳號。",
+    signInToChatCta: "開啟帳號設定",
+    worldNick: "你",
+    worldEmptyTitle: "世界聊天室很安靜",
+    worldEmptyBody: "打個招呼吧——所有在玩 Snakebyte 的人都看得到。",
   },
   leaderboard: {
     title: "本機排行榜",
@@ -1991,6 +2032,20 @@ const ja: Translations = {
     sendFailed: "送信に失敗しました。接続を確認してください。",
     newMessages: (count) => `新着 ${count} 件`,
     you: "あなた",
+    lobbyDevice: "この端末",
+    lobbyWorld: "ワールド",
+    lobbyAria: "ロビーを選択",
+    statusWorldLive: "接続中",
+    statusConnecting: "接続中…",
+    statusOffline: "再接続中",
+    statusWorldSignedOut: "サインイン",
+    signInToChat: "サインインして世界中のプレイヤーと話す",
+    signInToChatBody:
+      "ワールドロビーは世界中のプレイヤーとつながります。メールアカウントでサインインすると参加でき、ニックネームはアカウントのものが使われます。",
+    signInToChatCta: "アカウント設定を開く",
+    worldNick: "あなた",
+    worldEmptyTitle: "ワールドロビーは静かです",
+    worldEmptyBody: "あいさつしてみましょう。Snakebyte を遊んでいる人なら誰でも読めます。",
   },
   leaderboard: {
     title: "ランキング",
@@ -2585,6 +2640,20 @@ const ko: Translations = {
     sendFailed: "전송 실패. 연결을 확인하세요.",
     newMessages: (count) => `새 메시지 ${count}개`,
     you: "나",
+    lobbyDevice: "이 기기",
+    lobbyWorld: "월드",
+    lobbyAria: "로비 선택",
+    statusWorldLive: "연결됨",
+    statusConnecting: "연결 중…",
+    statusOffline: "다시 연결 중",
+    statusWorldSignedOut: "로그인",
+    signInToChat: "로그인하고 전 세계 플레이어와 대화하기",
+    signInToChatBody:
+      "월드 로비는 전 세계 플레이어와 연결됩니다. 이메일 계정으로 로그인하면 참여할 수 있고, 닉네임은 계정의 이름을 사용합니다.",
+    signInToChatCta: "계정 설정 열기",
+    worldNick: "나",
+    worldEmptyTitle: "월드 로비가 조용합니다",
+    worldEmptyBody: "인사해 보세요. Snakebyte를 하는 누구나 볼 수 있습니다.",
   },
   leaderboard: {
     title: "순위표",
@@ -3181,6 +3250,20 @@ const es: Translations = {
     sendFailed: "No se envió el mensaje. Revisa tu conexión.",
     newMessages: (count) => `${count} nuevos`,
     you: "Tú",
+    lobbyDevice: "Este dispositivo",
+    lobbyWorld: "Mundial",
+    lobbyAria: "Elegir sala",
+    statusWorldLive: "En vivo",
+    statusConnecting: "Conectando…",
+    statusOffline: "Reconectando",
+    statusWorldSignedOut: "Iniciar sesión",
+    signInToChat: "Inicia sesión para hablar con todo el mundo",
+    signInToChatBody:
+      "La sala mundial conecta jugadores de cualquier país. Inicia sesión con una cuenta de correo para entrar; tu apodo sale de la cuenta.",
+    signInToChatCta: "Abrir ajustes de cuenta",
+    worldNick: "Tú",
+    worldEmptyTitle: "La sala mundial está tranquila",
+    worldEmptyBody: "Saluda: cualquiera que juegue a Snakebyte puede leerlo.",
   },
   leaderboard: {
     title: "Marcador",
@@ -3777,6 +3860,20 @@ const fr: Translations = {
     sendFailed: "Message non envoyé. Vérifiez votre connexion.",
     newMessages: (count) => `${count} nouveaux`,
     you: "Vous",
+    lobbyDevice: "Cet appareil",
+    lobbyWorld: "Mondial",
+    lobbyAria: "Choisir un salon",
+    statusWorldLive: "En direct",
+    statusConnecting: "Connexion…",
+    statusOffline: "Reconnexion",
+    statusWorldSignedOut: "Se connecter",
+    signInToChat: "Connectez-vous pour parler au monde entier",
+    signInToChatBody:
+      "Le salon mondial relie des joueurs du monde entier. Connectez-vous avec un compte e-mail pour le rejoindre ; votre pseudo vient du compte.",
+    signInToChatCta: "Ouvrir les réglages du compte",
+    worldNick: "Vous",
+    worldEmptyTitle: "Le salon mondial est calme",
+    worldEmptyBody: "Dites bonjour — tous les joueurs de Snakebyte peuvent le lire.",
   },
   leaderboard: {
     title: "Classement",
@@ -4373,6 +4470,20 @@ const de: Translations = {
     sendFailed: "Nachricht fehlgeschlagen. Prüfe deine Verbindung.",
     newMessages: (count) => `${count} neue`,
     you: "Du",
+    lobbyDevice: "Dieses Gerät",
+    lobbyWorld: "Welt",
+    lobbyAria: "Lobby wählen",
+    statusWorldLive: "Live",
+    statusConnecting: "Verbinden…",
+    statusOffline: "Neu verbinden",
+    statusWorldSignedOut: "Anmelden",
+    signInToChat: "Melde dich an und chatte mit der ganzen Welt",
+    signInToChatBody:
+      "Die Welt-Lobby verbindet Spieler überall auf der Welt. Melde dich mit einem E-Mail-Konto an, um mitzumachen — der Nickname kommt aus dem Konto.",
+    signInToChatCta: "Kontoeinstellungen öffnen",
+    worldNick: "Du",
+    worldEmptyTitle: "In der Welt-Lobby ist es still",
+    worldEmptyBody: "Sag Hallo — jede Snakebyte-Spielerin und jeder Spieler kann es lesen.",
   },
   leaderboard: {
     title: "Bestenliste",
@@ -4969,6 +5080,20 @@ const pt: Translations = {
     sendFailed: "Mensagem não enviada. Verifique sua conexão.",
     newMessages: (count) => `${count} novas`,
     you: "Você",
+    lobbyDevice: "Este dispositivo",
+    lobbyWorld: "Mundial",
+    lobbyAria: "Escolher sala",
+    statusWorldLive: "Ao vivo",
+    statusConnecting: "Conectando…",
+    statusOffline: "Reconectando",
+    statusWorldSignedOut: "Entrar",
+    signInToChat: "Entre para conversar com o mundo todo",
+    signInToChatBody:
+      "A sala mundial conecta jogadores de qualquer lugar. Entre com uma conta de e-mail para participar; seu apelido vem da conta.",
+    signInToChatCta: "Abrir ajustes da conta",
+    worldNick: "Você",
+    worldEmptyTitle: "A sala mundial está quieta",
+    worldEmptyBody: "Diga olá — qualquer pessoa que jogue Snakebyte pode ler.",
   },
   leaderboard: {
     title: "Placar",

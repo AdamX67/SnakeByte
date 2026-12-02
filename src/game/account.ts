@@ -84,6 +84,14 @@ async function getClient(): Promise<SupabaseClient | null> {
   return client;
 }
 
+/**
+ * The client, for modules that need to talk to the same project (room chat).
+ * Returns null when unconfigured, so callers degrade instead of throwing.
+ */
+export async function getAccountClient(): Promise<SupabaseClient | null> {
+  return await getClient();
+}
+
 /* ------------------------------------------------------------------- auth */
 
 export async function currentAccount(): Promise<Account | null> {

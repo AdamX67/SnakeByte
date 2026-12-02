@@ -362,3 +362,109 @@
     max-height: 280px;
   }
 }
+
+/* ------------------------------------------------------------- room lobbies */
+
+.chat-lobbies {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  margin-bottom: 7px;
+  border: 1px solid #2c3034;
+  border-radius: 4px;
+  background: #0f1114;
+}
+
+.chat-lobby {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #8d918f;
+  font-family: var(--mono);
+  font-size: 7.5px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.chat-lobby:hover {
+  color: #d8ded4;
+  background: #1a1c21;
+}
+
+.chat-lobby.active {
+  border-color: #4d6a3c;
+  background: #171d13;
+  color: #d7f0bd;
+}
+
+.chat-lobby:focus-visible {
+  outline: 2px solid #8fbf5f;
+  outline-offset: 1px;
+}
+
+/* World-lobby status colours, matched to the account badge palette. */
+.chat-status-live,
+.chat-status-signed-out {
+  color: #93c96a;
+}
+
+.chat-status-connecting > i,
+.chat-status-offline > i {
+  animation: chatBlink 1s steps(2) infinite;
+}
+
+.chat-status-offline {
+  color: #e08a7a;
+}
+
+.chat-status-signed-out {
+  color: #7d8377;
+}
+
+.chat-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 11px;
+  margin-bottom: 7px;
+  border: 1px dashed #3b3b40;
+  border-radius: 4px;
+  background: #121317;
+  font-family: var(--mono);
+}
+
+.chat-signin strong {
+  color: #dfe4da;
+  font-size: 8.5px;
+  letter-spacing: 0.4px;
+}
+
+.chat-signin p {
+  margin: 0;
+  color: #8d918f;
+  font-size: 8px;
+  line-height: 1.55;
+}
+
+.chat-signin .chat-mini-button {
+  align-self: flex-start;
+}
+
+.chat-empty-hint {
+  margin: 4px 0 0;
+  color: #6d746d;
+  font-size: 7.5px;
+  line-height: 1.5;
+}

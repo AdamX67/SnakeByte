@@ -18,6 +18,8 @@ import {
  * every enforcement layer below can cite the same value.
  */
 const APPROVED_CONNECT = "https://lubgxdkteahfdyexxmph.supabase.co";
+/** The same host over a socket, needed only if the client opens Realtime. */
+const APPROVED_SOCKET = "wss://lubgxdkteahfdyexxmph.supabase.co";
 
 const failures = [];
 const checks = [];
@@ -93,21 +95,23 @@ if (html) {
   // Chat is stored locally, so the page must not be able to make any network
   // request at all: `connect-src 'none'` is the only acceptable value.
   const connect = (directives.get("connect-src") ?? []).filter(Boolean);
-  // Accounts are the single sanctioned network path, and the app talks to
-  // exactly one origin. Chat stays local, so no other host may be reachable.
-  if (connect.length !== 1 || connect[0] !== APPROVED_CONNECT) {
+  // Accounts and the shared lobby use one host: plain HTTPS for REST, and the
+  // same host over WSS in case the client library opens Realtime. Nothing else
+  // is reachable, and the pair is asserted exactly, in order.
+  const EXPECTED_CONNECT = [APPROVED_CONNECT, APPROVED_SOCKET];
+  if (JSON.stringify(connect) !== JSON.stringify(EXPECTED_CONNECT)) {
     fail(
       "CSP network access",
-      `connect-src must be exactly ${APPROVED_CONNECT} (accounts only)`,
+      `connect-src must be exactly ${EXPECTED_CONNECT.join(" ")}`,
     );
-  } else pass("connect-src allows exactly one approved origin");
+  } else pass("connect-src allows exactly one host over https and wss");
   const remoteHosts = [
-    ...meta.matchAll(/https:\/\/[^\s;'"`]+/gi),
+    ...meta.matchAll(/(?:https|wss):\/\/[^\s;'"`]+/gi),
   ].map((match) => match[0]);
-  if (remoteHosts.some((host) => host !== APPROVED_CONNECT))
+  if (remoteHosts.some((host) => !EXPECTED_CONNECT.includes(host)))
     fail(
       "CSP remote origin",
-      `only ${APPROVED_CONNECT} may appear in the CSP, saw ${remoteHosts.join(", ")}`,
+      `only ${EXPECTED_CONNECT.join(" and ")} may appear in the CSP, saw ${remoteHosts.join(", ")}`,
     );
   if (/script-src[^;]*https?:/i.test(meta))
     fail("CSP remote script", "script-src must not allow remote origins");
@@ -266,7 +270,7 @@ const sourceText = sourceFiles
 // `account.ts` and `syncPayload.ts` are the only modules allowed to name the
 // backend. They are scanned separately below, so the exemption cannot silently
 // become a loophole for the rest of the app.
-const ACCOUNT_MODULES = ["account.ts", "syncPayload.ts"];
+const ACCOUNT_MODULES = ["account.ts", "syncPayload.ts", "roomChat.ts"];
 const appOnlySourceText = sourceFiles
   .filter(
     (name) =>
@@ -319,15 +323,16 @@ pass(
 // stricter checks: exactly one literal origin, no storage, no messaging, and no
 // secret that must never ship.
 const accountOrigins = [
-  ...accountSourceText.matchAll(/https:\/\/([^\s"'`)]+)/gi),
-].map((match) => `https://${match[1]}`);
+  ...accountSourceText.matchAll(/(?:https|wss):\/\/([^\s"'`)]+)/gi),
+].map((match) => match[1]);
 const uniqueOrigins = [...new Set(accountOrigins)];
-if (uniqueOrigins.length !== 1 || uniqueOrigins[0] !== APPROVED_CONNECT)
+const expectedHost = new URL(APPROVED_CONNECT).host;
+if (uniqueOrigins.length !== 1 || uniqueOrigins[0] !== expectedHost)
   fail(
     "account origin",
-    `account modules must reference only ${APPROVED_CONNECT}, saw ${uniqueOrigins.join(", ") || "none"}`,
+    `account modules must reference only ${expectedHost}, saw ${uniqueOrigins.join(", ") || "none"}`,
   );
-else pass("account modules reference exactly one approved origin");
+else pass("account modules reference exactly one approved host");
 
 if (/service_role|SUPABASE_SERVICE|sb_secret_/i.test(accountSourceText))
   fail("service key", "a service-role key must never reach the client bundle");

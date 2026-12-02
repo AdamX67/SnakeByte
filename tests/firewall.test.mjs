@@ -298,12 +298,21 @@ test("firewall still blocks the other network APIs outright", () => {
 
   for (const action of [
     () => new win.XMLHttpRequest(),
-    () => new win.WebSocket(`wss://lubgxdkteahfdyexxmph.supabase.co`),
     () => new win.EventSource(`${ACCOUNT_ORIGIN}/realtime/v1`),
     () => nav.sendBeacon(`${ACCOUNT_ORIGIN}/analytics`),
     () => win.open(`${ACCOUNT_ORIGIN}/`),
   ]) {
     assert.throws(action, /Blocked by Snakebyte firewall/);
+  }
+
+  // A socket is permitted to the approved host only, matching connect-src.
+  for (const other of [
+    "wss://evil.example",
+    "wss://lubgxdkteahfdyexxmph.supabase.co.evil.example",
+    "ws://lubgxdkteahfdyexxmph.supabase.co",
+  ]) {
+    assert.throws(() => new win.WebSocket(other), /Blocked by Snakebyte firewall/,
+      `socket must be refused: ${other}`);
   }
 });
 

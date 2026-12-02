@@ -1,6 +1,6 @@
 # Snakebyte
 
-A pixel-art snake game built with React, TypeScript, Vite, and Canvas 2D. Artwork and fonts are self-hosted, sound is synthesized with Web Audio, and the game is fully playable offline with no account required. Optional email accounts sync progress across devices; without one, nothing leaves the browser. There are no ads, no tracking, and no third-party requests. Dark mode is the default and a persistent warm light theme is available from the header. A persistent leaderboard is stored locally on the device.
+A pixel-art snake game built with React, TypeScript, Vite, and Canvas 2D. Artwork and fonts are self-hosted, sound is synthesized with Web Audio, and the game is fully playable offline with no account required. Optional email accounts sync progress across devices and unlock a shared, world-wide chat lobby; without an account, nothing leaves the browser. There are no ads, no tracking, and no third-party requests. Dark mode is the default and a persistent warm light theme is available from the header. A persistent leaderboard is stored locally on the device.
 
 ## Play
 
@@ -32,11 +32,11 @@ Completed runs are saved automatically to a local leaderboard on this device, wi
 
 Snakebyte is local-only, so there is no shared score trust boundary to defend. The remaining surface is hardened:
 
-- strict CSP with exactly one permitted origin — the accounts backend — and no frames, objects, workers, media, or third-party scripts;
+- strict CSP with exactly one permitted host — the backend, over HTTPS and WSS — and no frames, objects, workers, media, or third-party scripts;
 - Trusted Types, no inline event handlers, and no dangerous HTML sinks;
 - validated and bounded local score records and hex-only snake colors;
 - COOP/CORP/COEP, HSTS, clickjacking, nosniff, referrer, permissions, and exact SHA-256 CSP script hashes generated into `dist/_headers` during build;
-- a runtime application firewall that denies every outbound browser API except `fetch` to that one origin, and denies foreign storage keys;
+- a runtime application firewall that denies every outbound browser API except `fetch` and `WebSocket` to that one host, and denies foreign storage keys;
 - a deployable host firewall / WAF baseline in `firewall/nginx.conf`;
 - only React and React DOM in production dependencies;
 - a static release auditor, dependency audit, CodeQL, Dependabot, and a CI security gate.
@@ -115,8 +115,10 @@ button shares your last score. A shared score appears as a small highlighted
 inline badge rather than a full card, and there is no separate header, footer, or
 privacy block to read through.
 
-**The lobby never leaves this browser.** Chat is local-only and has no server or
-sign-in; accounts (below) are a separate, optional feature:
+Snakebyte has **two lobbies**, and the dock switches between them:
+
+- **This device** — always available, never touches the network, and shares
+  nothing with anyone. This is what follows:
 
 - messages live in the same guarded storage adapter as progress and scores, so a
   hand-edited entry is re-validated before it can render (kind, nickname ≤ 16
@@ -124,9 +126,37 @@ sign-in; accounts (below) are a separate, optional feature:
   ring buffer);
 - open tabs sync through the browser's `storage` event, and in-page sends notify
   the dock directly, so two tabs on the same device chat in real time;
-- chat itself has no transport at all: XHR, WebSocket, EventSource, and beacon
-  remain denied outright, and the CSP allows one origin (the accounts backend)
-  that local chat never uses.
+- device chat has no transport at all: XHR, WebSocket, EventSource, and beacon
+  remain denied outright, and the CSP allows one host that device chat never
+  uses.
+
+**World** is the shared lobby, and it needs an account:
+
+- reading or posting requires a signed-in email account, so every message has a
+  real author. `sender` defaults to `auth.uid()` and a row-level policy rejects
+  any other value, so a nickname cannot be forged;
+- messages live in `public.snakebyte_messages` with RLS forced, are readable by
+  any signed-in player, and expire after 12 hours (`expires_at`, enforced in the
+  read policy as well as by a prune function);
+- the database also re-checks length limits, so the client's validation is a
+  courtesy, not the boundary;
+- every incoming row is re-validated with the same `normalizeChatMessage` used
+  for local history, so a malformed or expired row is dropped rather than shown.
+
+**Why polling and not Realtime.** The firewall forbids WebSockets, and rather
+than punch a second hole the shared lobby polls over the same allow-listed
+`fetch` on a 4-second interval. That is also the more robust choice across the
+unreliable links this feature exists for: a dropped socket has to be
+re-established and the events in between are simply lost, whereas a poll just
+asks again for everything newer than the last id it saw. Only ids above that
+cursor are fetched, so a busy lobby costs one small request per tick.
+
+**A honest note about reachability from mainland China.** There is no Supabase
+region inside mainland China, and connectivity from there is reported as
+intermittent rather than reliably blocked. The world lobby is built to degrade
+instead of fail — a failed poll shows "Reconnecting" and retries, and device chat
+keeps working offline throughout — but players behind an unreliable route may
+see the lobby reconnect often. Nothing here can fix the network path.
 
 If you later want a real multiplayer lobby, the validation and rate-limit layer
 in `src/game/chat.ts` is transport-free — only `src/game/localChat.ts` would need
@@ -205,7 +235,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Engine tests cover all difficulties, buffered input, collision handling, bonuses, victory, pause, restart, and frame-rate independence. Color tests cover safe hex validation and derived pixel-art shades; Easter egg tests cover hidden sequences and golden-streak logic; music tests cover note conversion, arrangement length, and phase mixing; rule tests cover validation, presets, and custom scoring. Static security tests inspect the CSP, headers, dependencies, and source for unsafe primitives; account tests cover the merge rules, hostile server payloads, and the login panel's markup. The browser suite runs the production bundle and verifies that remote requests and string-to-HTML injection are blocked. Browser tests exercise keyboard and real touch input, local leaderboard persistence and management, audio preferences, fullscreen, dialogs, responsive layouts, and the absence of shared network features.
+Engine tests cover all difficulties, buffered input, collision handling, bonuses, victory, pause, restart, and frame-rate independence. Color tests cover safe hex validation and derived pixel-art shades; Easter egg tests cover hidden sequences and golden-streak logic; music tests cover note conversion, arrangement length, and phase mixing; rule tests cover validation, presets, and custom scoring. Static security tests inspect the CSP, headers, dependencies, and source for unsafe primitives; account and room-chat tests cover the merge rules, hostile server payloads, the login panel's markup, the lobby switcher, and the poller's scheduling behaviour. The browser suite runs the production bundle and verifies that remote requests and string-to-HTML injection are blocked. Browser tests exercise keyboard and real touch input, local leaderboard persistence and management, audio preferences, fullscreen, dialogs, responsive layouts, and the absence of shared network features.
 
 `npm run preview` serves the production build. The `dist` directory can be deployed to a static web host.
 
