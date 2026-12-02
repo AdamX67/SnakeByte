@@ -878,13 +878,15 @@ test("the in-game fruit is visually oversized", async ({ page }) => {
   expect(fruit.largest).toBeGreaterThan(fruit.cell * fruit.cell * 0.5);
 });
 
-test("game rules offer exact control of speed, money, length, and grace", async ({
+test("game rules offer exact control of money, length, and grace", async ({
   page,
 }) => {
   await page.getByRole("button", { name: "Game rules" }).click();
   await expect(page.getByTestId("rules-dialog")).toBeVisible();
-  for (const group of ["speed", "money", "length", "grace"])
+  for (const group of ["money", "length", "grace"])
     await expect(page.getByTestId(`rules-group-${group}`)).toBeVisible();
+  // Speed is admin-only and must not be offered to ordinary players.
+  await expect(page.getByTestId("rules-group-speed")).toHaveCount(0);
 
   const setExact = async (key: string, value: string) => {
     await page.getByTestId(`rules-${key}-number`).fill(value);
@@ -893,10 +895,6 @@ test("game rules offer exact control of speed, money, length, and grace", async 
   await setExact("moneyMedium", "40");
   await setExact("moneyHard", "50");
   await setExact("goldenEvery", "4");
-  await setExact("speedEasyMs", "40");
-  await setExact("speedMediumMs", "80");
-  await setExact("speedHardMs", "120");
-  await setExact("speedRampPercent", "0");
   await setExact("startingLength", "10");
   await setExact("maxLength", "20");
   await setExact("minimumLength", "9");
@@ -904,11 +902,25 @@ test("game rules offer exact control of speed, money, length, and grace", async 
   await setExact("wallCost", "5");
   await setExact("wallGraceMs", "1234");
 
+  // Speed now lives only in the stored rule set. Seeding it directly proves the
+  // engine still honours it even though the editor no longer offers it.
+  await page.evaluate(() => {
+    const KEY = "bitarcade.snakebyte.v1.rules";
+    const current = JSON.parse(localStorage.getItem(KEY) || "{}");
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        ...current,
+        speedEasyMs: 40,
+        speedMediumMs: 80,
+        speedHardMs: 120,
+        speedRampPercent: 0,
+      }),
+    );
+  });
+
   await expect(page.getByTestId("rules-moneyEasy-value")).toContainText(
     "37 coins",
-  );
-  await expect(page.getByTestId("rules-speedEasyMs-value")).toContainText(
-    "40 ms",
   );
   await expect(page.getByTestId("rules-startingLength-value")).toContainText(
     "10 seg",
@@ -974,9 +986,6 @@ test("game rules offer exact control of speed, money, length, and grace", async 
   await expect(page.getByTestId("rules-moneyEasy-value")).toContainText(
     "37 coins",
   );
-  await expect(page.getByTestId("rules-speedEasyMs-value")).toContainText(
-    "40 ms",
-  );
   await expect(page.getByTestId("rules-startingLength-value")).toContainText(
     "10 seg",
   );
@@ -984,9 +993,8 @@ test("game rules offer exact control of speed, money, length, and grace", async 
   await expect(page.getByTestId("rules-moneyEasy-value")).toContainText(
     "10 coins",
   );
-  await expect(page.getByTestId("rules-speedEasyMs-value")).toContainText(
-    "148 ms",
-  );
+  // Resetting must not resurrect a speed control in this dialog.
+  await expect(page.getByTestId("rules-speedEasyMs-value")).toHaveCount(0);
   await expect(page.getByTestId("rules-active-label")).toHaveText("Classic");
 });
 
@@ -1921,4 +1929,29 @@ test("surviving pays coins: the HUD clock ticks and the run summary pays out", a
   expect(stored.stats.survivedMs).toBeGreaterThanOrEqual(
     stored.stats.bestSurvivalMs,
   );
+});
+
+test("a signed-out visitor is never shown admin controls", async ({ page }) => {
+  // Admin identity is answered by the database. With no session there is
+  // nothing to ask, so the panel and the moderation control must not exist —
+  // and the speed fields must not exist in the public rules editor either.
+  await page.getByTestId("menu-tab-settings").click();
+  await expect(page.getByTestId("menu-panel-settings")).toBeVisible();
+
+  await expect(page.getByTestId("admin-toggle")).toHaveCount(0);
+  await expect(page.getByTestId("admin-panel")).toHaveCount(0);
+  await expect(page.getByTestId("admin-god-invincible")).toHaveCount(0);
+  await expect(page.getByTestId("chat-delete")).toHaveCount(0);
+
+  // The public rules editor does not offer speed at all.
+  await page.getByRole("button", { name: "Game rules" }).click();
+  const rules = page.getByTestId("rules-dialog");
+  await expect(rules).toBeVisible();
+  await expect(rules.getByTestId("rules-group-speed")).toHaveCount(0);
+  await expect(rules.getByTestId("rules-speedEasyMs")).toHaveCount(0);
+  await page.getByTestId("rules-done").click();
+
+  // Nothing about the admin surface leaks into the document as inert markup.
+  await expect(page.locator('[data-testid^="admin-field-"]')).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("Save rules for everyone");
 });

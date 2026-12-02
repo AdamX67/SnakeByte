@@ -177,6 +177,16 @@ export default function App() {
   const [savedRank, setSavedRank] = useState<number | null>(null);
   const [newBest, setNewBest] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
+  // Read by the shared-rules poll, which must not adopt a new rule set while a
+  // dialog (notably the rules editor) is open.
+  const dialogOpenRef = useRef<Dialog>(null);
+  // The exact shared rule set this session has already adopted. Used to tell a
+  // genuine admin change apart from a repeat of what we already know, so a
+  // player's own local edits are not undone by every poll.
+  const adoptedSharedRef = useRef<GameRules | null>(null);
+  // A newer shared rule set exists but could not be applied yet (mid-run or the
+  // editor is open). Surfaced so the change is never silently invisible.
+  const [pendingRules, setPendingRules] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [integrity, setIntegrity] =
     useState<IntegrityResult>(getIntegrityResult);
@@ -361,6 +371,8 @@ export default function App() {
         setIsAdmin(false);
         setShowAdmin(false);
         setGlobalRules(null);
+        adoptedSharedRef.current = null;
+        setPendingRules(false);
         return;
       }
       const client = await getAccountClient();
@@ -372,6 +384,7 @@ export default function App() {
       setGlobalRules(shared);
       // Every player plays the shared rule set. A local copy is kept as a
       // fallback so the game still works if the row is ever missing.
+      adoptedSharedRef.current = shared;
       setRules(shared);
       saveGameRules(shared);
     })();
@@ -399,9 +412,26 @@ export default function App() {
         if (cancelled) return;
         if (shared) {
           setGlobalRules(shared);
-          // Only replace local rules when they actually differ; re-setting the
-          // same object on every poll would restart runs for no reason.
-          setRules((current) => (rulesEqual(current, shared) ? current : shared));
+          // Only act on a *change* made by an admin. A poll that returns the
+          // same version we already adopted must not touch anything, or it
+          // would undo a player's own local edits every twenty seconds.
+          const adopted = adoptedSharedRef.current;
+          const changed = !adopted || !rulesEqual(adopted, shared);
+          // A change is safe to adopt only at a natural boundary: never mid-run
+          // (applying rules resets the board) and never while the rules editor
+          // is open (the next keystroke would land on values nobody chose).
+          // Skipping here is fine: the next poll retries until it is safe.
+          const settled =
+            game.phase !== "playing" &&
+            game.phase !== "paused" &&
+            dialogOpenRef.current === null;
+          if (changed && settled) {
+            adoptedSharedRef.current = shared;
+            setRules(shared);
+            setPendingRules(false);
+          } else {
+            setPendingRules(changed);
+          }
         }
       }
       timer = setTimeout(() => void tick(), RULES_POLL_MS);
@@ -454,6 +484,7 @@ export default function App() {
           return;
         }
         setGlobalRules(next);
+        adoptedSharedRef.current = next;
         setRules(next);
         saveGameRules(next);
         setAdminMessage("Saved for everyone.");
@@ -765,6 +796,10 @@ export default function App() {
     if (resumeAfterDialog.current && !document.hidden) game.resume();
     resumeAfterDialog.current = false;
   }, [game]);
+
+  useEffect(() => {
+    dialogOpenRef.current = dialog;
+  }, [dialog]);
 
   useEffect(() => {
     const el = dialogEl.current;
@@ -1777,6 +1812,12 @@ export default function App() {
                 </p>
               </div>
             </div>
+          )}
+
+          {pendingRules && (
+            <p className="rules-pending" role="status" data-testid="rules-pending">
+              New rules from an admin apply when this run ends.
+            </p>
           )}
 
           <ChatPanel
