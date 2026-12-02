@@ -127,6 +127,8 @@ import {
   equipAura,
   equipBackground,
   equipSkin,
+  ownsSkinColor,
+  customColorUnlocked,
   levelState,
   purchase,
   resolveSkin,
@@ -867,6 +869,18 @@ export default function App() {
     (value: string) => {
       const normalized = normalizeSnakeColor(value);
       if (!normalized) return;
+      // Skin colours are earned, and the colour well is a purchase. Without this
+      // the paid cosmetic catalog could be reproduced for free from the swatch
+      // strip, which is what made buying anything pointless.
+      const owned =
+        ownsSkinColor(progressRef.current, normalized) ||
+        customColorUnlocked(progressRef.current) ||
+        normalized === DEFAULT_SNAKE_COLOR;
+      if (!owned) {
+        audio.play("wall");
+        showMenuNotice(t.menu.colorLocked);
+        return;
+      }
       const expected = SNAKE_COLOR_PRESETS[chromaIndex.current];
       if (expected && normalized === expected.hex) {
         chromaIndex.current += 1;
@@ -882,13 +896,15 @@ export default function App() {
     [triggerEgg],
   );
 
+  // Cycles only through colours the player owns, so the shortcut cannot be
+  // used to reach a locked one.
   const cycleSnakeColor = useCallback(() => {
-    const index = SNAKE_COLOR_PRESETS.findIndex(
-      (preset) => preset.hex === snakeColor,
+    const owned = SNAKE_COLOR_PRESETS.filter((preset) =>
+      ownsSkinColor(progressRef.current, preset.hex),
     );
-    applySnakeColor(
-      SNAKE_COLOR_PRESETS[(index + 1) % SNAKE_COLOR_PRESETS.length].hex,
-    );
+    if (owned.length === 0) return;
+    const index = owned.findIndex((preset) => preset.hex === snakeColor);
+    applySnakeColor(owned[(index + 1) % owned.length].hex);
   }, [snakeColor, applySnakeColor]);
 
   const registerTitleTap = useCallback(() => {
@@ -1160,7 +1176,15 @@ export default function App() {
                 ? t.menu.backgroundSunset
                 : id === "candy"
                   ? t.menu.backgroundCandy
-                  : t.menu.backgroundForest
+                  : id === "borealis"
+                    ? t.menu.backgroundBorealis
+                    : id === "lava"
+                      ? t.menu.backgroundLava
+                      : id === "circuit"
+                        ? t.menu.backgroundCircuit
+                        : t.menu.backgroundForest
+            : kind === "customColor"
+              ? t.menu.customColorLabel
             : kind === "aura"
               ? themeAuraName(id)
               : id === "extraGrace"

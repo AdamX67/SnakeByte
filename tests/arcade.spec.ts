@@ -2038,3 +2038,73 @@ test("Settings is split into short sections instead of one long column", async (
   await expect(page.getByTestId("account-form")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Game rules/ })).toBeVisible();
 });
+
+test("a skin you have not bought cannot be painted on for free", async ({
+  page,
+}) => {
+  // The swatch strip used to offer the paid skins' exact hexes for nothing.
+  await seedProgress(page, { coins: 3000 });
+  await page.getByTestId("menu-tab-closet").click();
+
+  // Coral is a paid skin; its swatch is locked until it is bought.
+  await expect(page.getByTestId("snake-color-coral")).toHaveAttribute(
+    "data-locked",
+    "true",
+  );
+  await page.getByTestId("snake-color-coral").click({ force: true });
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.snakeColor") ?? "null"),
+  );
+  expect(stored, "the locked colour was refused").not.toBe("#ff8f7a");
+
+  // The free starter is always available.
+  await expect(page.getByTestId("snake-color-lime")).toHaveAttribute(
+    "data-locked",
+    "false",
+  );
+
+  // Buy it, and the swatch unlocks.
+  await page.getByTestId("menu-tab-shop").click();
+  await page.getByTestId("shop-buy-skin-coral").click();
+  await page.getByTestId("menu-tab-closet").click();
+  await expect(page.getByTestId("snake-color-coral")).toHaveAttribute(
+    "data-locked",
+    "false",
+  );
+  await page.getByTestId("snake-color-coral").click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.snakeColor") ?? "null"),
+      ),
+    )
+    .toBe("#ff8f7a");
+});
+
+test("the custom colour well is sold once, in the closet", async ({ page }) => {
+  await seedProgress(page, { coins: 800 });
+  await page.getByTestId("menu-tab-closet").click();
+
+  // Locked: a purchase button, no colour input.
+  await expect(page.getByTestId("snake-color-custom")).toHaveCount(0);
+  await page.getByTestId("snake-color-unlock").click();
+
+  // Bought: the input appears and the price was charged.
+  await expect(page.getByTestId("snake-color-custom")).toBeVisible();
+  const coins = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}")
+        .coins,
+  );
+  expect(coins).toBe(100);
+});
+
+test("buttons answer a press with a jelly squash", async ({ page }) => {
+  await page.getByTestId("menu-tab-closet").click();
+  const button = page.getByTestId("menu-tab-settings");
+  // The transform is declared, so a press is felt rather than being instant.
+  const transition = await button.evaluate(
+    (node) => getComputedStyle(node).transitionProperty,
+  );
+  expect(transition).toContain("transform");
+});

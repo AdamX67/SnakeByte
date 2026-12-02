@@ -63,6 +63,36 @@ export const BACKGROUND_THEMES: Record<BackgroundId, BackgroundTheme> = {
     scanTint: "#0a0e1a",
     glow: "#ffd1f0",
   },
+  borealis: {
+    id: "borealis",
+    base: "#061418",
+    tileA: "#082026",
+    tileB: "#0a2830",
+    speckle: "#2f7f78",
+    frame: "#4fd1b5",
+    scanTint: "#03100f",
+    glow: "#7cf0d0",
+  },
+  lava: {
+    id: "lava",
+    base: "#1a0a06",
+    tileA: "#26100a",
+    tileB: "#2f150d",
+    speckle: "#7a3418",
+    frame: "#ff7a45",
+    scanTint: "#140703",
+    glow: "#ffb347",
+  },
+  circuit: {
+    id: "circuit",
+    base: "#0a0f14",
+    tileA: "#0e141b",
+    tileB: "#111a22",
+    speckle: "#2d6b5a",
+    frame: "#57e39b",
+    scanTint: "#060b10",
+    glow: "#8affc1",
+  },
 };
 
 export function backgroundTheme(id: string): BackgroundTheme {
