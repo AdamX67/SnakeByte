@@ -23,8 +23,13 @@ Zero dependencies: no fonts, scripts, images, or audio are fetched. All sound is
 synthesised with the Web Audio API, and the display font is a local monospace
 stack, so the file behaves identically online and offline.
 
-The file is ~80 KB uncompressed (~23 KB gzipped) and is deployed to Vercel by
-`vercel.json`, which simply copies it to `out/index.html` during the build.
+The file is ~80 KB uncompressed (~23 KB gzipped). Vercel serves it as the root
+`index.html` of the separate **`snake-byte-arcade`** project, whose build command
+is a single copy step (`mkdir -p out && cp snake-byte.html out/index.html`).
+
+> Note: no `vercel.json` is committed, deliberately. A root config file is
+> shared by every Vercel project linked to this repo, including the main React
+> app, so the static build settings live in the arcade project's own settings.
 
 ## 1. Level map home screen
 

@@ -1,8 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "mkdir -p out && cp snake-byte.html out/index.html",
-  "installCommand": "echo no-install-needed",
-  "outputDirectory": "out",
-  "framework": null,
-  "cleanUrls": true
-}
