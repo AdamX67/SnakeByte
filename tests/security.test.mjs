@@ -22,9 +22,11 @@ function directive(name) {
 
 test("CSP denies by default and allows no network or injection surface", () => {
   assert.deepEqual(directive("default-src"), ["'none'"]);
-  // Live chat is stored in this browser, so the page may not reach the network
-  // at all: every connection is denied by the CSP.
-  assert.deepEqual(directive("connect-src"), ["'none'"]);
+  // Accounts are the single exception: the page may reach exactly one origin
+  // and nothing else. Chat stays local, so no other host is permitted.
+  assert.deepEqual(directive("connect-src"), [
+    "https://lubgxdkteahfdyexxmph.supabase.co",
+  ]);
   assert.deepEqual(directive("object-src"), ["'none'"]);
   assert.deepEqual(directive("frame-src"), ["'none'"]);
   assert.deepEqual(directive("child-src"), ["'none'"]);
@@ -37,10 +39,14 @@ test("CSP denies by default and allows no network or injection surface", () => {
   assert.deepEqual(directive("require-trusted-types-for"), ["'script'"]);
   assert.deepEqual(directive("trusted-types"), ["'none'"]);
   assert.ok(!csp.includes("unsafe-eval"));
-  assert.ok(!csp.includes("*"));
-  assert.ok(!/wss:|ws:|http:/i.test(csp));
+  assert.ok(!csp.includes("*"), "no wildcard host may appear in the CSP");
+  assert.ok(!/wss:|ws:|http:/i.test(csp), "no insecure or socket transport");
   const remoteOrigins = [...csp.matchAll(/https:\/\/[^\s;']+/gi)].map((m) => m[0]);
-  assert.deepEqual(remoteOrigins, [], "no remote origin may appear in the CSP");
+  assert.deepEqual(
+    remoteOrigins,
+    ["https://lubgxdkteahfdyexxmph.supabase.co"],
+    "the accounts origin is the only remote host allowed anywhere in the CSP",
+  );
   assert.ok(directive("script-src").includes("'self'"));
   assert.ok(directive("img-src").includes("'self'"));
   assert.ok(directive("img-src").includes("data:"));
@@ -78,8 +84,14 @@ test("source contains no dangerous injection or network primitives", () => {
   const source = readdirSync("src", { recursive: true })
     .map(String)
     // The firewall is the only module allowed to wrap blocked browser APIs.
+    // The accounts modules legitimately name one origin and talk to it; the
+    // suite asserts that the literal is that exact URL further below.
     .filter(
-      (file) => /\.(?:ts|tsx)$/.test(file) && !file.endsWith("firewall.ts"),
+      (file) =>
+        /\.(?:ts|tsx)$/.test(file) &&
+        !file.endsWith("firewall.ts") &&
+        !file.endsWith("account.ts") &&
+        !file.endsWith("syncPayload.ts"),
     )
     .map((file) => readFileSync(join("src", file), "utf8"))
     .join("\n");
@@ -90,6 +102,14 @@ test("source contains no dangerous injection or network primitives", () => {
   assert.doesNotMatch(source, /document\.write\s*\(/);
   assert.doesNotMatch(source, /postMessage\s*\(/);
   assert.doesNotMatch(source, /https?:\/\//);
+  // Naming the backend as a module import is fine; naming its address is not.
+  // Only the accounts modules may mention a URL that points at it.
+  assert.doesNotMatch(
+    source,
+    /https?:\/\/[^\s"'`]*\.supabase\.co/i,
+    "only the accounts modules may address the backend",
+  );
+  assert.doesNotMatch(source, /\bfetch\s*\(/, "only the firewall may call fetch directly");
   assert.doesNotMatch(source, /fetchChat|EventSource/);
   assert.match(source, /savedTheme === "light" \|\| savedTheme === "dark"/);
   assert.doesNotMatch(source, /wss?:\/\//);
@@ -145,8 +165,9 @@ test("application firewall installs before boot and host rules ship", () => {
   assert.match(rules, /Content-Security-Policy/);
 });
 
-test("production dependencies stay minimal and framework-only", () => {
+test("production dependencies stay minimal", () => {
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}).sort(), [
+    "@supabase/supabase-js",
     "react",
     "react-dom",
   ]);

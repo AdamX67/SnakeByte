@@ -62,6 +62,8 @@ function safeRead(key: string): string | null {
 }
 
 export const INTEGRITY_BASELINE_KEY = "integrityBaseline";
+/** Session key the Supabase client persists its tokens under. */
+export const SESSION_KEY = "authSession";
 
 export function readSetting<T>(key: string, fallback: T): T {
   const saved = safeRead(key);
@@ -388,3 +390,34 @@ export const formatClock = (ms: number) => {
 
 export const formatScore = (score: number) =>
   Math.floor(score).toString().padStart(5, "0");
+
+/**
+ * Minimal storage surface the Supabase client persists its session through.
+ *
+ * The client needs to write tokens, but `localStorage` is only legal behind this
+ * adapter, so it is handed this instead of the raw API. Every call goes through
+ * the existing prefix and trust checks, which means a session is refused exactly
+ * when the rest of the save would be refused.
+ */
+export const sessionStorageAdapter = {
+  getItem(key: string): string | null {
+    return safeRead(key);
+  },
+  setItem(key: string, value: string) {
+    if (!isPersistenceTrusted()) return;
+    try {
+      if (value.length <= MAX_STORED_CHARS)
+        localStorage.setItem(PREFIX + key, value);
+    } catch {
+      /* A session that cannot be saved simply is not remembered. */
+    }
+  },
+  removeItem(key: string) {
+    if (!isPersistenceTrusted()) return;
+    try {
+      localStorage.removeItem(PREFIX + key);
+    } catch {
+      /* Signing out of a session that cannot be written is already done. */
+    }
+  },
+};

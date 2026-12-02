@@ -57,6 +57,15 @@ import {
   type PanelTab,
 } from "./game/storage";
 import { prefersReducedMotion } from "./game/motion";
+import {
+  currentAccount,
+  reconcile,
+  signInOrSignUp,
+  signOut,
+  type Account,
+} from "./game/account";
+import type { RemotePayload } from "./game/syncPayload";
+import type { AccountStatus } from "./components/AccountPanel";
 import { LocalLeaderboardDialog } from "./components/LocalLeaderboardDialog";
 import { GameRulesDialog } from "./components/GameRulesDialog";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -158,6 +167,9 @@ export default function App() {
   const [chatStatus, setChatStatus] = useState<ChatStatus>({ state: "local" });
   const [chatShare, setChatShare] = useState<ShareTarget>(null);
   const [progress, setProgress] = useState(readProgress);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [accountStatus, setAccountStatus] = useState<AccountStatus>("signed-out");
+  const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const progressRef = useRef(progress);
   const [tab, setTab] = useState<PanelTab>(readPanelTab);
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
@@ -693,6 +705,163 @@ export default function App() {
     },
     [],
   );
+
+  /* ---------------------------------------------------------- accounts */
+
+  const scoresRefMirror = useRef(scores);
+  scoresRefMirror.current = scores;
+
+  /** Everything the account stores, assembled from the current device state. */
+  const snapshotAccount = useCallback((): RemotePayload => ({
+    progress: progressRef.current,
+    scores: scoresRefMirror.current,
+    v: 1,
+  }), []);
+
+  /**
+   * Applies a merged save to this device. Persisted through the storage
+   * adapter as well as state, so a reload sees it before the next render.
+   */
+  const adoptRemotePayload = useCallback(
+    (payload: RemotePayload) => {
+      progressRef.current = payload.progress;
+      setProgress(payload.progress);
+      saveProgress(payload.progress);
+      scoresRef.current = payload.scores;
+      setScores(payload.scores);
+      saveScores(payload.scores);
+    },
+    [],
+  );
+
+  /** Signs in (or creates the account), then reconciles both saves. */
+  const handleSignIn = useCallback(
+    (email: string, password: string) => {
+      if (!email.trim() || !password) {
+        setAccountMessage("Enter your email and password.");
+        return;
+      }
+      setAccountStatus("signing-in");
+      setAccountMessage(null);
+      void (async () => {
+        const result = await signInOrSignUp(email, password);
+        if (!result.ok) {
+          setAccountStatus("error");
+          setAccountMessage(result.error);
+          return;
+        }
+        setAccount(result.account);
+        setAccountStatus("syncing");
+        const merged = await reconcile(snapshotAccount());
+        if (!merged.ok) {
+          // Signing in succeeded but syncing did not: stay signed in, keep
+          // playing locally, and say so plainly instead of losing the session.
+          setAccountStatus("error");
+          setAccountMessage(
+            `${merged.error} Your progress is safe on this device.`,
+          );
+          return;
+        }
+        if (merged.changedLocally) adoptRemotePayload(merged.payload);
+        // The push effect may only run after a reconcile, so a fresh page load
+        // can never overwrite a cloud save before it has been read.
+        syncReadyFor.current = result.account.id;
+        lastPushed.current = JSON.stringify({
+          progress: merged.payload.progress,
+          scores: merged.payload.scores,
+        });
+        setAccountStatus("synced");
+        setAccountMessage(
+          merged.changedLocally
+            ? "Signed in. Progress from your other device was loaded."
+            : "Signed in. This device's progress was saved to your account.",
+        );
+      })();
+    },
+    [adoptRemotePayload, snapshotAccount],
+  );
+
+  const handleSignOut = useCallback(() => {
+    setAccountStatus("syncing");
+    void (async () => {
+      await signOut();
+      syncReadyFor.current = null;
+      lastPushed.current = "";
+      setAccount(null);
+      setAccountStatus("signed-out");
+      setAccountMessage(null);
+      // Progress stays exactly as it is on this device: signing out must never
+      // take the player's save away.
+    })();
+  }, []);
+
+  // Restores an existing session on load and reconciles in the background. Any
+  // failure is silent: a guest must be able to play with the network down.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const existing = await currentAccount();
+      if (!existing || cancelled) return;
+      setAccount(existing);
+      setAccountStatus("syncing");
+      const merged = await reconcile(snapshotAccount());
+      if (cancelled) return;
+      if (!merged.ok) {
+        setAccountStatus("error");
+        setAccountMessage(`${merged.error} Playing from this device's save.`);
+        return;
+      }
+      if (merged.changedLocally) adoptRemotePayload(merged.payload);
+      syncReadyFor.current = existing.id;
+      lastPushed.current = JSON.stringify({
+        progress: merged.payload.progress,
+        scores: merged.payload.scores,
+      });
+      setAccountStatus("synced");
+      setAccountMessage(null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [adoptRemotePayload, snapshotAccount]);
+
+  /**
+   * Uploads after progress changes, debounced so a fast session does not spam
+   * the backend. Two guards matter:
+   *
+   * - It only runs once this account has completed one reconcile, so a fresh
+   *   page load cannot push the empty local save over a real cloud save before
+   *   the merge has read it.
+   * - It compares a serialized snapshot first, so re-renders with identical
+   *   progress do not cost a request.
+   */
+  const syncReadyFor = useRef<string | null>(null);
+  const lastPushed = useRef("");
+  const pushTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!account || syncReadyFor.current !== account.id) return;
+    const serialized = JSON.stringify({ progress, scores });
+    if (serialized === lastPushed.current) return;
+    if (pushTimer.current !== null) window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(() => {
+      void (async () => {
+        setAccountStatus("syncing");
+        const merged = await reconcile(snapshotAccount());
+        if (!merged.ok) {
+          setAccountStatus("error");
+          setAccountMessage(`${merged.error} Progress is kept on this device.`);
+          return;
+        }
+        lastPushed.current = serialized;
+        if (merged.changedLocally) adoptRemotePayload(merged.payload);
+        setAccountStatus("synced");
+        setAccountMessage(null);
+      })();
+    }, 2500);
+    return () => {
+      if (pushTimer.current !== null) window.clearTimeout(pushTimer.current);
+    };
+  }, [progress, scores, account, adoptRemotePayload, snapshotAccount]);
 
   const startMenuNoticeTimer = useRef<number | null>(null);
   const showMenuNotice = useCallback((message: string) => {
@@ -1257,6 +1426,8 @@ export default function App() {
         .querySelector<HTMLButtonElement>('[data-testid="language-button"]')
         ?.focus(),
     onRules: openRules,
+    onSignIn: handleSignIn,
+    onSignOut: handleSignOut,
   };
 
   const switchIntro =
@@ -1807,6 +1978,9 @@ export default function App() {
             </section>
 
             <SidePanel
+          accountEmail={account?.email ?? null}
+          accountStatus={accountStatus}
+          accountMessage={accountMessage}
               tab={tab}
               onTab={changeTab}
               progress={progress}

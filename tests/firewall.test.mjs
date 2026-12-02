@@ -210,3 +210,109 @@ test("firewall reports a deny-all network rule", () => {
   assert.ok(status.rules.includes("network-deny-all"));
   assert.equal(status.rules.includes("chat-origin-allow"), false);
 });
+
+/**
+ * Accounts are the one sanctioned network path. These tests pin the allowlist
+ * from both sides: the exact origin must work, and every near-miss must not.
+ */
+const ACCOUNT_ORIGIN = "https://lubgxdkteahfdyexxmph.supabase.co";
+
+function fetchEnv() {
+  const calls = [];
+  const { env, win } = createMockEnv();
+  win.fetch = (input, init) => {
+    calls.push({ input, init });
+    return Promise.resolve({ ok: true, input });
+  };
+  return { env, win, calls };
+}
+
+test("firewall forwards fetch to the accounts origin only", () => {
+  const { env, win, calls } = fetchEnv();
+  applyFirewallToEnvironment(env);
+
+  for (const target of [
+    `${ACCOUNT_ORIGIN}/auth/v1/token`,
+    `${ACCOUNT_ORIGIN}/rest/v1/snakebyte_profiles?select=*`,
+    new URL(`${ACCOUNT_ORIGIN}/rest/v1/snakebyte_profiles`),
+    { url: `${ACCOUNT_ORIGIN}/rest/v1/snakebyte_profiles` },
+  ]) {
+    assert.doesNotThrow(() => win.fetch(target), `allowed: ${target}`);
+  }
+  assert.equal(calls.length, 4, "every allowed call reached the real fetch");
+
+  // The original arguments are passed through untouched.
+  const request = {
+    method: "POST",
+    headers: { apikey: "public-key" },
+    body: JSON.stringify({ hello: "world" }),
+  };
+  win.fetch(`${ACCOUNT_ORIGIN}/rest/v1/rpc/ping`, request);
+  assert.deepEqual(calls.at(-1).init, request);
+});
+
+test("firewall still blocks every fetch that only looks like the accounts origin", () => {
+  const { env, win, calls } = fetchEnv();
+  applyFirewallToEnvironment(env);
+
+  const rejected = [
+    // Different origin entirely.
+    "https://evil.example/",
+    `https://evil.example/?${ACCOUNT_ORIGIN}`,
+    // Lookalike hosts and subdomain tricks.
+    "https://lubgxdkteahfdyexxmph.supabase.co.evil.example/",
+    "https://lubgxdkteahfdyexxmph.supabase.co.evil.example",
+    "https://evil-lubgxdkteahfdyexxmph.supabase.co/",
+    "https://sub.lubgxdkteahfdyexxmph.supabase.co/",
+    // Same host, wrong transport or port.
+    "http://lubgxdkteahfdyexxmph.supabase.co/",
+    "https://lubgxdkteahfdyexxmph.supabase.co:8443/",
+    // Credentials smuggled into the authority.
+    "https://user:pass@lubgxdkteahfdyexxmph.supabase.co/",
+    "https://evil.example@lubgxdkteahfdyexxmph.supabase.co.evil.example/",
+    // Non-https schemes the app never needs.
+    "wss://lubgxdkteahfdyexxmph.supabase.co/",
+    "ftp://lubgxdkteahfdyexxmph.supabase.co/",
+    // Unresolvable input must fail closed, not throw and not pass.
+    "",
+    null,
+    undefined,
+    42,
+    {},
+    { notAUrl: true },
+  ];
+
+  for (const target of rejected) {
+    assert.throws(
+      () => win.fetch(target),
+      /Blocked by Snakebyte firewall/,
+      `must block: ${String(target)}`,
+    );
+  }
+  assert.equal(calls.length, 0, "nothing reached the real fetch");
+});
+
+test("firewall still blocks the other network APIs outright", () => {
+  const { env, win, nav } = createMockEnv();
+  applyFirewallToEnvironment(env);
+
+  for (const action of [
+    () => new win.XMLHttpRequest(),
+    () => new win.WebSocket(`wss://lubgxdkteahfdyexxmph.supabase.co`),
+    () => new win.EventSource(`${ACCOUNT_ORIGIN}/realtime/v1`),
+    () => nav.sendBeacon(`${ACCOUNT_ORIGIN}/analytics`),
+    () => win.open(`${ACCOUNT_ORIGIN}/`),
+  ]) {
+    assert.throws(action, /Blocked by Snakebyte firewall/);
+  }
+});
+
+test("the allowlist counts blocked attempts so the status stays honest", () => {
+  const { env, win } = fetchEnv();
+  const status = applyFirewallToEnvironment(env);
+
+  assert.throws(() => win.fetch("https://evil.example/"), /Blocked by Snakebyte/);
+  assert.throws(() => win.fetch("https://evil.example/"), /Blocked by Snakebyte/);
+  assert.equal(status.blocked, 2);
+  assert.ok(status.rules.includes("accounts-allowlist"), "rule is advertised");
+});
