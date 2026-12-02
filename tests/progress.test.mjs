@@ -35,6 +35,7 @@ const {
   runXp,
   setNightmareEnabled,
   settleAchievements,
+  survivalCoins,
   togglePowerUp,
   xpForLevel,
 } = await import(
@@ -395,6 +396,81 @@ test("auras persist through normalization and unlock the glow achievement", () =
     normalizeProgress({ coins: 0, ownedAuras: ["none", "aurora", "ember"] }),
   );
   assert.ok(glow.unlocked.some((item) => item.id === "glowUp"));
+});
+
+test("survival pay grows with time on the clock and difficulty", () => {
+  // 3 coins per 10 seconds, weighted by difficulty.
+  assert.equal(survivalCoins(0, "easy"), 0);
+  assert.equal(survivalCoins(9_999, "easy"), 0);
+  assert.equal(survivalCoins(10_000, "easy"), 3);
+  assert.equal(survivalCoins(60_000, "easy"), 18);
+  assert.equal(survivalCoins(60_000, "medium"), 27);
+  assert.equal(survivalCoins(60_000, "hard"), 36);
+  // The cap stops an idle snake from farming the shop forever.
+  assert.equal(survivalCoins(10 * 60_000, "hard"), survivalCoins(60 * 60_000, "hard"));
+  assert.equal(survivalCoins(-5_000, "easy"), 0);
+});
+
+test("a run pays survival coins on top of its score and apple rewards", () => {
+  const base = defaultProgress();
+  const short = applyRun(base, {
+    score: 100,
+    apples: 5,
+    mode: "easy",
+    goldenApples: 0,
+    nightmare: false,
+    won: false,
+    rules: baseRules,
+    survivedMs: 0,
+  });
+  const long = applyRun(base, {
+    score: 100,
+    apples: 5,
+    mode: "easy",
+    goldenApples: 0,
+    nightmare: false,
+    won: false,
+    rules: baseRules,
+    survivedMs: 60_000,
+  });
+  assert.equal(short.reward.survival, 0);
+  assert.equal(long.reward.survival, 18);
+  assert.equal(long.reward.coins, short.reward.coins + 18);
+  assert.equal(long.next.coins, short.next.coins + 18);
+
+  // Lifetime survival counters feed the achievements.
+  assert.equal(short.next.stats.survivedMs, 0);
+  assert.equal(long.next.stats.survivedMs, 60_000);
+  assert.equal(long.next.stats.bestSurvivalMs, 60_000);
+  const secondLong = applyRun(long.next, {
+    score: 0,
+    apples: 0,
+    mode: "easy",
+    goldenApples: 0,
+    nightmare: false,
+    won: false,
+    rules: baseRules,
+    survivedMs: 30_000,
+  });
+  assert.equal(secondLong.next.stats.survivedMs, 90_000);
+  assert.equal(secondLong.next.stats.bestSurvivalMs, 60_000);
+});
+
+test("survival achievements fire at one minute and ten minutes", () => {
+  const minute = settleAchievements(
+    normalizeProgress({ stats: { bestSurvivalMs: 60_000 } }),
+  );
+  assert.ok(minute.unlocked.some((item) => item.id === "survivor"));
+
+  const tenMinutes = settleAchievements(
+    normalizeProgress({ stats: { survivedMs: 600_000 } }),
+  );
+  assert.ok(tenMinutes.unlocked.some((item) => item.id === "endurance"));
+
+  // Old saves without survival counters still load.
+  const legacy = normalizeProgress({ stats: { runs: 3 } });
+  assert.equal(legacy.stats.survivedMs, 0);
+  assert.equal(legacy.stats.bestSurvivalMs, 0);
 });
 
 test("resolveSkin always returns a real skin", () => {

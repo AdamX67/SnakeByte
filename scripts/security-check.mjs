@@ -84,21 +84,15 @@ if (html) {
       fail(`CSP ${key}`, `${key} must include ${value}`);
   }
   if (meta.includes("*")) fail("CSP wildcard", "wildcards are not permitted");
-  // connect-src may name exactly one live-chat origin (the Firebase Realtime
-  // Database in src/game/firebaseConfig.ts) and nothing else.
+  // Chat is stored locally, so the page must not be able to make any network
+  // request at all: `connect-src 'none'` is the only acceptable value.
   const connect = (directives.get("connect-src") ?? []).filter(Boolean);
-  const chatHost = connect.filter((value) => /^https:\/\//i.test(value));
-  if (connect.length !== 1 || chatHost.length !== 1 || !connect[0].startsWith("https://")) {
+  if (connect.length !== 1 || connect[0] !== "'none'") {
     fail(
       "CSP network access",
-      "connect-src must name exactly one https live-chat origin",
+      "connect-src must be exactly 'none' (live chat is local)",
     );
   }
-  if (chatHost.length === 1 && !/-default-rtdb\.firebaseio\.com$/.test(chatHost[0])) {
-    fail("CSP chat origin", "the only allowed origin must be a Firebase database URL");
-  }
-  if (/connect-src[^;]*(?:wss:|ws:|http:)/i.test(meta))
-    fail("CSP network access", "connect-src must be https-only");
   if (/script-src[^;]*https?:/i.test(meta))
     fail("CSP remote script", "script-src must not allow remote origins");
   if (!meta) fail("CSP meta tag", "CSP must be present in the built document");
@@ -243,22 +237,13 @@ const sourceFiles = readdirSync("src", { recursive: true })
   .map(String)
   .filter((name) => /\.(?:ts|tsx)$/.test(name));
 // firewall.ts is the single allowlisted policy guard: it wraps the very APIs
-// that the rest of the application is forbidden from touching.
+// that the rest of the application is forbidden from touching. Nothing else may
+// touch the network — live chat is stored in this browser.
 const sourceText = sourceFiles
-  .filter((name) => !name.endsWith("firewall.ts") && !name.endsWith("liveChat.ts"))
+  .filter((name) => !name.endsWith("firewall.ts"))
   .map((name) => read(join("src", name)))
   .join("\n");
-// liveChat.ts is the single audited transport module: it owns the Realtime
-// Database REST/SSE calls, so the generic network bans skip that one file.
-const nonChatSourceText = sourceFiles
-  .filter(
-    (name) =>
-      !name.endsWith("firewall.ts") &&
-      !name.endsWith("liveChat.ts") &&
-      !name.endsWith("firebaseConfig.ts"),
-  )
-  .map((name) => read(join("src", name)))
-  .join("\n");
+const nonChatSourceText = sourceText;
 const nonStorageSourceText = sourceFiles
   .filter(
     (name) =>

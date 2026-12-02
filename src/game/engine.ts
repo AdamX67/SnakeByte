@@ -66,6 +66,8 @@ export type GameView = {
   pace: number;
   grace: number;
   wallHits: number;
+  /** Milliseconds this run has stayed alive (paused time excluded). */
+  survivedMs: number;
 };
 export type Particle = Point & {
   vx: number;
@@ -188,6 +190,7 @@ export class SnakeEngine {
       pace: this.pace,
       grace: this.graceMs,
       wallHits: this.wallHits,
+      survivedMs: Math.round(this.clock * 1000),
     };
   }
 

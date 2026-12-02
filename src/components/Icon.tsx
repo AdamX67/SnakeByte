@@ -30,7 +30,8 @@ export type IconName =
   | "chat"
   | "send"
   | "user"
-  | "lock";
+  | "lock"
+  | "timer";
 
 type IconProps = {
   name: IconName;
@@ -194,6 +195,12 @@ export function Icon({ name, size = 18, className = "" }: IconProps) {
       <>
         <path d="M5 21V3h14v10H5" />
         <path d="M8 3v4h4V3m0 4v4h4V7" />
+      </>
+    ),
+    timer: (
+      <>
+        <circle cx="12" cy="13.5" r="7.5" />
+        <path d="M12 10v3.5l2.5 1.5M9.5 2.5h5" />
       </>
     ),
     palette: (

@@ -97,37 +97,40 @@ Snakebyte generates its soundtrack and effects locally with Web Audio — no aud
 
 Selecting a difficulty mode plays that mode's signature musical preview flourish and restarts its multi-voice theme from bar 1; the title screen plays a warm cabinet mix, and music fades out on pause, game over, and victory. Interface effects (eat, golden apple, wall hit, game over, purchase chime, unlock fanfare, level-up) are built from the same voice and reverb send so they sit in the same space as the music. **Sound** and **Music** have separate on/off controls in the header and in Settings.
 
-## Live chat
+## Survival pay
 
-A collapsible live chat dock sits above the cabinet, and it is deliberately
-minimal: one collapsed row (status + unread count), and one open panel with a
-nickname line, a compact one-line-per-message log, and a single compose row
-whose trophy button shares your last score. Players set a nickname (stored in
-this browser only), send messages, and share scores; a shared score appears as a
-small highlighted inline badge rather than a full card, and there is no separate
-header, footer, or privacy block to read through. Messages stream in live for
-every player in the room.
+Staying alive is money. Every 10 seconds of a live run banks 3 coins, weighted
+by difficulty (×1.5 on Medium, ×2 on Hard) and capped at 10 minutes per run so an
+idle snake cannot farm the shop. The cabinet HUD shows the live clock and the
+coins earned so far; the run summary repeats both, and the total is added to the
+run's normal score and apple rewards. Two achievements track it: **Still
+Breathing** (60 seconds in one run) and **Marathon** (10 minutes in total).
 
-The transport is Firebase Realtime Database over the documented REST + Server-Sent-Events
-endpoints, so no Firebase SDK ships and production dependencies stay limited to
-React. Configuration lives in **`src/game/firebaseConfig.ts`**: replace the
-`YOUR_…` placeholders with your project's values and the panel goes live. Until
-then it renders a "not configured" notice and makes no network requests.
+## Chat
 
-Security posture for the one networked feature:
+A collapsible chat dock sits above the cabinet, and it is deliberately minimal:
+one collapsed row (status + unread count), and one open panel with a nickname
+line, a compact one-line-per-message log, and a single compose row whose trophy
+button shares your last score. A shared score appears as a small highlighted
+inline badge rather than a full card, and there is no separate header, footer, or
+privacy block to read through.
 
-- the Content Security Policy allows exactly one `connect-src` origin — your
-  Realtime Database — in `index.html`, `public/_headers`, and `firewall/nginx.conf`;
-- the runtime application firewall only forwards `GET`/`POST` requests to that
-  origin under `/rooms/*/messages.json`; every other fetch, XHR, WebSocket, or
-  EventSource call is still denied before it leaves the browser;
-- every incoming row is re-validated (kind, nickname ≤ 16 chars, text ≤ 160
-  chars, bounded score card, 12-hour freshness) and React escapes it, so peers
-  cannot inject markup;
-- `firebase/database.rules.json` mirrors those limits server-side.
+**No server, no sign-in, no network.** The lobby is stored in this browser:
 
-Setup steps, rule deployment, and the honest limits of an unauthenticated
-public lobby are in **`firebase/README.md`**.
+- messages live in the same guarded storage adapter as progress and scores, so a
+  hand-edited entry is re-validated before it can render (kind, nickname ≤ 16
+  chars, text ≤ 160 chars, bounded score card, 12-hour retention, 48-message
+  ring buffer);
+- open tabs sync through the browser's `storage` event, and in-page sends notify
+  the dock directly, so two tabs on the same device chat in real time;
+- the Content Security Policy is `connect-src 'none'`, and the runtime
+  application firewall denies every `fetch`, XHR, WebSocket, EventSource, and
+  beacon call. Nothing here can reach the internet, even by accident.
+
+If you later want a real multiplayer lobby, the validation and rate-limit layer
+in `src/game/chat.ts` is transport-free — only `src/game/localChat.ts` would need
+a new backend, and the security allowlists in `scripts/security-check.mjs` would
+need a matching entry.
 
 ## Languages
 

@@ -180,11 +180,9 @@ test("the leaderboard is local-only with no live or network features", async ({
   const csp = await page
     .locator('meta[http-equiv="Content-Security-Policy"]')
     .getAttribute("content");
-  // Exactly one https live-chat origin may be reached; everything else is still
-  // denied by the application firewall and the Realtime Database rules.
-  expect(csp).toMatch(
-    /connect-src https:\/\/YOUR_PROJECT-default-rtdb\.firebaseio\.com(?:;|$)/,
-  );
+  // Chat is local, so the page may not reach any network origin at all.
+  expect(csp).toMatch(/connect-src 'none'(?:;|$)/);
+  expect(csp).not.toContain("firebaseio");
   expect(csp).not.toContain("wss:");
   expect(csp).not.toContain("http:");
   expect(csp).not.toContain(" *");
@@ -1360,13 +1358,14 @@ test("WASD steers under CJK IME / non-QWERTY key events and resumes from blur pa
   await expect(page.locator(".game-screen")).toHaveClass(/phase-playing/);
 });
 
-test("live chat sidebar collapses, validates a nickname, and gates sharing until a run ends", async ({
+test("local chat collapses, saves a nickname, and keeps messages on this device", async ({
   page,
 }) => {
   const dock = page.getByTestId("chat-dock");
   await expect(dock).toBeVisible();
-  await expect(dock).toHaveAttribute("data-configured", "false");
-  await expect(page.getByTestId("chat-status")).toHaveText(/Not connected/);
+  await expect(dock).toHaveAttribute("data-configured", "true");
+  await expect(dock).toHaveAttribute("data-local", "true");
+  await expect(page.getByTestId("chat-status")).toHaveText(/On this device/);
 
   // Collapsed by default; the toggle expands the panel and reports state.
   const toggle = page.getByTestId("chat-toggle");
@@ -1375,37 +1374,42 @@ test("live chat sidebar collapses, validates a nickname, and gates sharing until
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByTestId("chat-log")).toBeVisible();
-  await expect(page.getByText("Chat isn't hooked up yet")).toBeVisible();
-  await expect(page.getByTestId("chat-input")).toBeDisabled();
-  await expect(page.getByTestId("share-score")).toBeDisabled();
+  await expect(page.getByTestId("chat-input")).toBeEnabled();
 
-  // A nickname unlocks the identity row but never bypasses the disabled send.
+  // Sending is gated on a nickname, never on a server.
+  await page.getByTestId("chat-input").fill("hello lobby");
   await page.getByTestId("chat-nickname").fill("Neo");
   await page.getByTestId("chat-nickname").press("Enter");
-  await expect(page.getByTestId("chat-dock")).toContainText("Neo");
-  await expect(page.getByTestId("chat-input")).toBeDisabled();
+  await expect(dock).toContainText("Neo");
   expect(
     await page.evaluate(() =>
       localStorage.getItem("bitarcade.snakebyte.v1.chatNick"),
     ),
   ).toBe('"Neo"');
 
-  // Collapsing returns focus to the cabinet so WASD keeps steering.
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".game-screen")).toBeFocused();
+  await page.getByTestId("chat-input").fill("hello lobby");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("chat-log")).toContainText("hello lobby");
 
+  // The message survives a reload: it is stored, not streamed.
   await page.reload();
+  await page.getByTestId("chat-toggle").click();
+  await expect(page.getByTestId("chat-log")).toContainText("hello lobby");
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.chatChannel") ?? "{}"),
+  );
+  expect(Object.keys(stored).length).toBeGreaterThan(0);
+
+  // Collapsing returns focus to the cabinet so WASD keeps steering.
+  await page.getByTestId("chat-toggle").click();
   await expect(page.getByTestId("chat-toggle")).toHaveAttribute(
     "aria-expanded",
     "false",
   );
-  await expect(page.getByTestId("chat-dock")).toContainText("Neo");
+  await expect(page.locator(".game-screen")).toBeFocused();
 });
 
-test("live chat loads without network traffic while unconfigured", async ({
-  page,
-}) => {
+test("local chat never makes a network request", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
@@ -1413,6 +1417,11 @@ test("live chat loads without network traffic while unconfigured", async ({
   });
   await page.getByTestId("chat-toggle").click();
   await expect(page.getByTestId("chat-log")).toBeVisible();
+  await page.getByTestId("chat-nickname").fill("Neo");
+  await page.getByTestId("chat-nickname").press("Enter");
+  await page.getByTestId("chat-input").fill("offline hi");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("chat-log")).toContainText("offline hi");
   await page.waitForTimeout(600);
   expect(requests).toEqual([]);
 });
@@ -1821,4 +1830,41 @@ test("taking damage jolts the cabinet", async ({ page }) => {
   await expect(page.locator(".game-screen")).not.toHaveClass(/hit-jolt/, {
     timeout: 5_000,
   });
+});
+
+test("surviving pays coins: the HUD clock ticks and the run summary pays out", async ({
+  page,
+}) => {
+  await seedProgress(page, { coins: 0 });
+  // Bow out quickly but not instantly, so a little survival time is banked.
+  await useFastFatalRules(page);
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+
+  // The survival metric is live while the snake is alive.
+  await expect(page.getByTestId("survival-clock")).toBeVisible();
+  await expect(page.getByTestId("survival-pay")).toContainText("+");
+
+  await expect(page.locator(".game-screen")).toHaveClass(/phase-over/, {
+    timeout: 15_000,
+  });
+
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(stored.stats.runs).toBeGreaterThanOrEqual(1);
+
+  // The run summary always reports survival, and a run that lasted ten
+  // seconds or more paid survival coins on top of its other rewards.
+  const summary = page.getByTestId("run-survival");
+  await expect(summary).toContainText(/Survived/);
+
+  expect(stored.stats.survivedMs).toBeGreaterThan(0);
+  // Survival pay is 3 coins per 10 seconds on Easy, so a run shorter than that
+  // still banks the time but earns no coins yet. Anything past the threshold
+  // must show the payout.
+  if (stored.stats.bestSurvivalMs >= 10_000)
+    await expect(summary).toContainText(/survival coins/);
+  expect(stored.stats.survivedMs).toBeGreaterThanOrEqual(
+    stored.stats.bestSurvivalMs,
+  );
 });

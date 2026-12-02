@@ -25,6 +25,7 @@ const CHAT_NICK_KEY = "chatNick";
 const CHAT_OPEN_KEY = "chatOpen";
 const PROGRESS_KEY = "progress";
 const PANEL_TAB_KEY = "panelTab";
+const CHAT_CHANNEL_KEY = "chatChannel";
 const LEGACY_NETWORK_KEYS = ["liveEntries", "liveProfile", "best"];
 export const MAX_SAVED_RUNS = 20;
 export const RESERVED_CLASSIC_SLOTS = 5;
@@ -119,6 +120,20 @@ export function readChatOpen(): boolean {
 
 export function saveChatOpen(open: boolean) {
   saveSetting(CHAT_OPEN_KEY, open);
+}
+
+/**
+ * The local chat room: a `{ [messageId]: row }` record. Rows are validated by
+ * `localChat.ts` on every read, so this adapter only enforces shape and size.
+ */
+export function readChatChannel(): Record<string, unknown> {
+  const saved = readSetting<unknown>(CHAT_CHANNEL_KEY, {});
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+  return saved as Record<string, unknown>;
+}
+
+export function writeChatChannel(rows: Record<string, unknown>) {
+  saveSetting(CHAT_CHANNEL_KEY, rows);
 }
 
 /** Remove network-era artifacts from older releases; never touch local scores. */
@@ -362,6 +377,14 @@ export function newScoreEntry(
   };
   return normalizeScore(entry);
 }
+
+/** `m:ss` clock used by the survival HUD and run summary. */
+export const formatClock = (ms: number) => {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+};
 
 export const formatScore = (score: number) =>
   Math.floor(score).toString().padStart(5, "0");
