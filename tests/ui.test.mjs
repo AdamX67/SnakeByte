@@ -195,9 +195,18 @@ test("SidePanel renders the four menu tabs, level progress, and no hex picker", 
     settingsHtml,
     /aria-checked="false"\s+tabindex="-1"[^>]*aria-label="Hard difficulty"/,
   );
-  assert.match(settingsHtml, /data-testid="nightmare-card"/);
-  assert.match(settingsHtml, /Something is hiding in the build stamp/);
   assert.match(settingsHtml, /data-testid="reset-progress"/);
+
+  // Settings is split into short sections. A static render shows the default
+  // one, "Play"; the rest must not be crammed into it.
+  assert.match(settingsHtml, /data-testid="settings-subtabs"/);
+  assert.match(settingsHtml, /data-testid="settings-subtab-play"/);
+  assert.match(settingsHtml, /data-testid="settings-subtab-audio"/);
+  assert.match(settingsHtml, /data-testid="settings-subtab-account"/);
+  assert.doesNotMatch(settingsHtml, /data-testid="settings-subtab-admin"/);
+  assert.doesNotMatch(settingsHtml, /data-testid="nightmare-card"/);
+  assert.doesNotMatch(settingsHtml, /data-testid="account-email"/);
+  assert.doesNotMatch(settingsHtml, /data-testid="settings-toggle-rules"/);
 
   // Dynamic goldenEvery = 7 with 6 apples -> progress 6, "Next one"
   assert.match(html, /aria-valuemax="7"\s+aria-valuenow="6"/);
@@ -443,7 +452,12 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
   assert.match(zhHtml, /data-testid="mode-track-hard"[^>]*>.*魔王超載/);
   // Chinese menu chrome replaces the old colour-name label.
   assert.match(zhHtml, /關卡|商店|衣櫥|設定/);
-  assert.match(zhHtml, /夢魘模式|尚未發現/);
+  // The nightmare card lives in the Account section now, so it must not be
+  // crammed into the default Play screen; only the section labels show here.
+  assert.doesNotMatch(zhHtml, /夢魘模式|尚未發現/);
+  assert.match(zhHtml, /data-testid="settings-subtab-play">遊玩</);
+  assert.match(zhHtml, /data-testid="settings-subtab-audio">音效與外觀</);
+  assert.match(zhHtml, /data-testid="settings-subtab-account">帳號</);
 
   const esRulesHtml = renderToStaticMarkup(
     React.createElement(
