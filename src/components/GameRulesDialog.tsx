@@ -10,16 +10,18 @@ import {
   type GameRules,
 } from "../game/rules";
 
-type RuleGroupId = "speed" | "money" | "length" | "grace";
+/**
+ * Groups shown to ordinary players. Speed is intentionally absent: it is only
+ * editable in the admin panel. The speed fields still exist on `GameRules` and
+ * in the engine, so saved rule sets keep working — they just cannot be changed
+ * from here.
+ */
+type RuleGroupId = "money" | "length" | "grace";
 
 const GROUP_KEYS: readonly {
   id: RuleGroupId;
   fields: readonly (keyof GameRules)[];
 }[] = [
-  {
-    id: "speed",
-    fields: ["speedEasyMs", "speedMediumMs", "speedHardMs", "speedRampPercent"],
-  },
   {
     id: "money",
     fields: [

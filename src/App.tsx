@@ -89,7 +89,7 @@ import {
   type EggKind,
 } from "./game/easterEggs";
 import { getFirewallStatus } from "./game/firewall";
-import { isCustomRules, normalizeGameRules, type GameRules } from "./game/rules";
+import { isCustomRules, normalizeGameRules, rulesEqual, type GameRules } from "./game/rules";
 import {
   getIntegrityResult,
   recheckCodeIntegrity,
@@ -103,6 +103,16 @@ import {
 import { normalizeNickname, selectChatWindow, type ChatMessage, type ScoreCard } from "./game/chat";
 import { watchChatRoom, type ChatStatus } from "./game/localChat";
 import { getAccountClient } from "./game/account";
+import {
+  DEFAULT_GOD_MODE,
+  deleteRoomMessage,
+  describeRuleChange,
+  loadAdminState,
+  loadGlobalRules,
+  saveGlobalRules,
+  type GodMode,
+} from "./game/admin";
+import { AdminPanel } from "./components/AdminPanel";
 import {
   sendRoomMessage,
   watchRoom,
@@ -144,6 +154,9 @@ function Hotkey({ children }: { children: React.ReactNode }) {
   return <kbd>{children}</kbd>;
 }
 
+/** How often a signed-in player re-reads the shared rules. */
+const RULES_POLL_MS = 20_000;
+
 export default function App() {
   const [rules, setRules] = useState<GameRules>(readGameRules);
   const [game] = useState(() => new SnakeEngine(readMode(), rules));
@@ -175,6 +188,13 @@ export default function App() {
   const [chatRoom, setChatRoom] = useState<ChatRoom>("device");
   const [worldMessages, setWorldMessages] = useState<ChatMessage[]>([]);
   const [worldStatus, setWorldStatus] = useState<RoomStatus>({ state: "signed-out" });
+  // Admin status comes from the database, never from this bundle.
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminMessage, setAdminMessage] = useState<string | null>(null);
+  const [showAdmin, setShowAdmin] = useState(false);
+  const [god, setGod] = useState<GodMode>(DEFAULT_GOD_MODE);
+  const [globalRules, setGlobalRules] = useState<GameRules | null>(null);
   const [chatShare, setChatShare] = useState<ShareTarget>(null);
   const [progress, setProgress] = useState(readProgress);
   const [account, setAccount] = useState<Account | null>(null);
@@ -327,6 +347,120 @@ export default function App() {
       setChatStatus({ state: "local" });
     };
   }, []);
+
+  /* ------------------------------------------------------------ admin */
+
+  /**
+   * Resolves admin status and the shared rules whenever the account changes.
+   * Both are asked of the database; the answer is not stored in the bundle.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      if (!account) {
+        setIsAdmin(false);
+        setShowAdmin(false);
+        setGlobalRules(null);
+        return;
+      }
+      const client = await getAccountClient();
+      const admin = await loadAdminState(client);
+      if (cancelled) return;
+      setIsAdmin(admin.state === "admin");
+      const shared = await loadGlobalRules(client);
+      if (cancelled || !shared) return;
+      setGlobalRules(shared);
+      // Every player plays the shared rule set. A local copy is kept as a
+      // fallback so the game still works if the row is ever missing.
+      setRules(shared);
+      saveGameRules(shared);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [account]);
+
+  /**
+   * Picks up rule changes an admin makes while this player is already signed in.
+   * Without this, "for everyone" would only mean "on the next reload". Polling
+   * is paused while the tab is hidden so a background tab costs nothing.
+   */
+  useEffect(() => {
+    if (!account) return;
+    let cancelled = false;
+    let client: Awaited<ReturnType<typeof getAccountClient>> = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const tick = async () => {
+      if (cancelled) return;
+      if (document.visibilityState === "visible") {
+        client ??= await getAccountClient();
+        const shared = await loadGlobalRules(client);
+        if (cancelled) return;
+        if (shared) {
+          setGlobalRules(shared);
+          // Only replace local rules when they actually differ; re-setting the
+          // same object on every poll would restart runs for no reason.
+          setRules((current) => (rulesEqual(current, shared) ? current : shared));
+        }
+      }
+      timer = setTimeout(() => void tick(), RULES_POLL_MS);
+    };
+
+    timer = setTimeout(() => void tick(), RULES_POLL_MS);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [account]);
+
+  // God mode is a local engine flag; it never leaves this device.
+  useEffect(() => {
+    game.invincible = god.invincible;
+    game.forceGolden = god.golden;
+  }, [god.invincible, god.golden, game]);
+
+  /** Removes a message from the shared lobby. The server refuses non-admins. */
+  const removeWorldMessage = useCallback(
+    (id: string) => {
+      void (async () => {
+        const client = await getAccountClient();
+        const removed = await deleteRoomMessage(client, id);
+        if (removed)
+          setWorldMessages((current) => current.filter((m) => m.id !== id));
+        else setAdminMessage("The server refused to delete that message.");
+      })();
+    },
+    [],
+  );
+
+  const saveRulesForEveryone = useCallback(
+    (next: GameRules) => {
+      setAdminBusy(true);
+      setAdminMessage(null);
+      void (async () => {
+        const client = await getAccountClient();
+        const before = globalRules ?? rules;
+        const result = await saveGlobalRules(
+          client,
+          next,
+          describeRuleChange(before, next),
+        );
+        setAdminBusy(false);
+        if (!result.ok) {
+          // This is the expected answer for a non-admin, and the honest one:
+          // the server, not the UI, decides.
+          setAdminMessage(result.error);
+          return;
+        }
+        setGlobalRules(next);
+        setRules(next);
+        saveGameRules(next);
+        setAdminMessage("Saved for everyone.");
+      })();
+    },
+    [globalRules, rules, setRules],
+  );
 
   /**
    * The shared lobby. It only connects while the dock is open *and* an account
@@ -1494,6 +1628,7 @@ export default function App() {
     onRules: openRules,
     onSignIn: handleSignIn,
     onSignOut: handleSignOut,
+    onToggleAdmin: () => setShowAdmin((value) => !value),
   };
 
   const switchIntro =
@@ -1659,6 +1794,8 @@ export default function App() {
             worldStatus={worldStatus}
             onWorldSend={sendWorldMessage}
             onOpenAccount={openAccountSettings}
+            canModerate={isAdmin}
+            onDeleteMessage={removeWorldMessage}
             nickname={chatNick}
             onNickname={(value) => setChatNick(normalizeNickname(value))}
             share={chatShare}
@@ -2053,6 +2190,19 @@ export default function App() {
           accountEmail={account?.email ?? null}
           accountStatus={accountStatus}
           accountMessage={accountMessage}
+          isAdmin={isAdmin}
+          showAdmin={showAdmin}
+          adminSlot={
+            <AdminPanel
+              rules={globalRules ?? rules}
+              god={god}
+              onRules={saveRulesForEveryone}
+              onGod={setGod}
+              onClose={() => setShowAdmin(false)}
+              busy={adminBusy}
+              message={adminMessage}
+            />
+          }
               tab={tab}
               onTab={changeTab}
               progress={progress}
