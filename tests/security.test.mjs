@@ -22,10 +22,9 @@ function directive(name) {
 
 test("CSP denies by default and allows no network or injection surface", () => {
   assert.deepEqual(directive("default-src"), ["'none'"]);
-  // Exactly one live-chat origin is allowed, and only over https.
-  assert.deepEqual(directive("connect-src"), [
-    "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
-  ]);
+  // Live chat is stored in this browser, so the page may not reach the network
+  // at all: every connection is denied by the CSP.
+  assert.deepEqual(directive("connect-src"), ["'none'"]);
   assert.deepEqual(directive("object-src"), ["'none'"]);
   assert.deepEqual(directive("frame-src"), ["'none'"]);
   assert.deepEqual(directive("child-src"), ["'none'"]);
@@ -41,9 +40,7 @@ test("CSP denies by default and allows no network or injection surface", () => {
   assert.ok(!csp.includes("*"));
   assert.ok(!/wss:|ws:|http:/i.test(csp));
   const remoteOrigins = [...csp.matchAll(/https:\/\/[^\s;']+/gi)].map((m) => m[0]);
-  assert.deepEqual(remoteOrigins, [
-    "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
-  ]);
+  assert.deepEqual(remoteOrigins, [], "no remote origin may appear in the CSP");
   assert.ok(directive("script-src").includes("'self'"));
   assert.ok(directive("img-src").includes("'self'"));
   assert.ok(directive("img-src").includes("data:"));
@@ -82,11 +79,7 @@ test("source contains no dangerous injection or network primitives", () => {
     .map(String)
     // The firewall is the only module allowed to wrap blocked browser APIs.
     .filter(
-      (file) =>
-        /\.(?:ts|tsx)$/.test(file) &&
-        !file.endsWith("firewall.ts") &&
-        !file.endsWith("liveChat.ts") &&
-        !file.endsWith("firebaseConfig.ts"),
+      (file) => /\.(?:ts|tsx)$/.test(file) && !file.endsWith("firewall.ts"),
     )
     .map((file) => readFileSync(join("src", file), "utf8"))
     .join("\n");

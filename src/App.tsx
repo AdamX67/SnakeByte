@@ -32,6 +32,7 @@ import {
   readChatOpen,
   saveChatNickname,
   saveChatOpen,
+  formatClock,
   formatScore,
   newScoreEntry,
   readGameRules,
@@ -91,8 +92,7 @@ import {
   resolveHotkey,
 } from "./game/controls";
 import { normalizeNickname, selectChatWindow, type ChatMessage, type ScoreCard } from "./game/chat";
-import { watchChatRoom, type ChatStatus } from "./game/liveChat";
-import { isLiveChatConfigured } from "./game/firebaseConfig";
+import { watchChatRoom, type ChatStatus } from "./game/localChat";
 import {
   NIGHTMARE_UNLOCK_TAPS,
   applyLoadout,
@@ -107,6 +107,7 @@ import {
   registerNightmareTap,
   setNightmareEnabled,
   settleAchievements,
+  survivalCoins,
   togglePowerUp,
   NIGHTMARE_SPEED_FACTOR,
   type AuraId,
@@ -154,9 +155,7 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(readChatOpen);
   const [chatNick, setChatNick] = useState(readChatNickname);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatStatus, setChatStatus] = useState<ChatStatus>(() =>
-    isLiveChatConfigured() ? { state: "connecting" } : { state: "unconfigured" },
-  );
+  const [chatStatus, setChatStatus] = useState<ChatStatus>({ state: "local" });
   const [chatShare, setChatShare] = useState<ShareTarget>(null);
   const [progress, setProgress] = useState(readProgress);
   const progressRef = useRef(progress);
@@ -194,6 +193,13 @@ export default function App() {
   );
 
   const t = TRANSLATIONS[language];
+
+  // Survival pay accrues while the snake is alive: the clock keeps ticking in
+  // every live phase, and the earned coins are folded into the run reward.
+  const runSurvivedMs =
+    view.phase === "ready" ? 0 : Math.max(0, view.survivedMs ?? 0);
+  const survivedSeconds = Math.floor(runSurvivedMs / 1000);
+  const survivalPay = survivalCoins(runSurvivedMs, view.mode);
 
   const triggerEgg = useCallback(
     (kind: EggKind) => {
@@ -290,17 +296,13 @@ export default function App() {
   // The live chat stream is opened once and torn down on unmount. Messages are
   // re-validated on every snapshot, so a hostile peer cannot inject markup.
   useEffect(() => {
-    if (!isLiveChatConfigured()) {
-      setChatStatus({ state: "unconfigured" });
-      return;
-    }
     const stop = watchChatRoom({
       onStatus: (next) => setChatStatus(next),
       onMessages: (next) => setChatMessages(selectChatWindow(next)),
     });
     return () => {
       stop();
-      setChatStatus({ state: "connecting" });
+      setChatStatus({ state: "local" });
     };
   }, []);
 
@@ -835,6 +837,7 @@ export default function App() {
       nightmare: nightmareActiveRef.current,
       won: game.phase === "won",
       rules: game.rules,
+      survivedMs: game.clock * 1000,
     });
     runGolden.current = 0;
     const settled = settleAchievements(leveled.next);
@@ -1469,6 +1472,28 @@ export default function App() {
                       </strong>
                     </div>
                   </div>
+                  <span className="metric-separator" />
+                  <div
+                    className="hud-metric survival-metric"
+                    title={t.hud.survivalAria(survivedSeconds)}
+                  >
+                    <Icon name="timer" size={22} />
+                    <div>
+                      <span className="metric-label">{t.hud.survival}</span>
+                      <strong
+                        className="score-value survival-value"
+                        data-testid="survival-clock"
+                      >
+                        {formatClock(runSurvivedMs)}
+                      </strong>
+                      <span
+                        className="survival-pay"
+                        data-testid="survival-pay"
+                      >
+                        +{survivalPay}
+                      </span>
+                    </div>
+                  </div>
                 </div>
                 <div className="hud-actions">
                   <button
@@ -1682,6 +1707,14 @@ export default function App() {
                         {t.end.applesCount(view.apples)}
                         <i />
                         {t.end.modeLabel(t.modes[view.mode].label)}
+                      </p>
+                      <p
+                        className="run-survival"
+                        data-testid="run-survival"
+                      >
+                        {t.end.survived(formatClock(runSurvivedMs))}
+                        <i />
+                        {t.end.survivalPay(survivalPay)}
                       </p>
                       {savedRank !== null && (
                         <button

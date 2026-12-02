@@ -31,6 +31,31 @@ export function runXp(score: number, apples: number, mode: Mode): number {
   return Math.round((safeApples * 6 + safeScore * 0.06 + 12) * modeBonus);
 }
 
+/**
+ * Survival pay: coins accrue as the run's clock ticks, so simply staying alive
+ * is money. Every `SURVIVAL_PAY_SECONDS` of playtime pays `SURVIVAL_PAY_COINS`
+ * coins (difficulty-weighted), capped per run so an idle snake can never farm
+ * the shop.
+ */
+export const SURVIVAL_PAY_SECONDS = 10;
+export const SURVIVAL_PAY_COINS = 3;
+export const SURVIVAL_PAY_CAP_SECONDS = 600;
+
+/** Difficulty weight applied to survival pay. */
+export function survivalModeMultiplier(mode: Mode): number {
+  return mode === "hard" ? 2 : mode === "medium" ? 1.5 : 1;
+}
+
+/**
+ * Coins earned for surviving `elapsedMs` of a live run. The HUD shows this
+ * number growing while you play; it is paid out with the rest of the run.
+ */
+export function survivalCoins(elapsedMs: number, mode: Mode): number {
+  const seconds = Math.max(0, Math.min(SURVIVAL_PAY_CAP_SECONDS, elapsedMs / 1000));
+  const ticks = Math.floor(seconds / SURVIVAL_PAY_SECONDS);
+  return Math.round(ticks * SURVIVAL_PAY_COINS * survivalModeMultiplier(mode));
+}
+
 /** Coins earned by one finished run (separate from the in-run "money" HUD). */
 export function runCoins(score: number, apples: number, mode: Mode): number {
   const safeScore = Math.max(0, Math.round(score));
@@ -191,6 +216,10 @@ export type Progress = {
     nightmareRuns: number;
     bestNightmareScore: number;
     wins: number;
+    /** Lifetime milliseconds spent surviving live runs. */
+    survivedMs: number;
+    /** Longest single run, in milliseconds. */
+    bestSurvivalMs: number;
   };
   ownedSkins: string[];
   ownedBackgrounds: BackgroundId[];
@@ -222,6 +251,8 @@ export function defaultProgress(): Progress {
       nightmareRuns: 0,
       bestNightmareScore: 0,
       wins: 0,
+      survivedMs: 0,
+      bestSurvivalMs: 0,
     },
     ownedSkins: SKINS.filter((skin) => skin.starter).map((skin) => skin.id),
     ownedBackgrounds: BACKGROUNDS.filter((bg) => bg.starter).map((bg) => bg.id),
@@ -323,6 +354,13 @@ export function normalizeProgress(value: unknown): Progress {
       nightmareRuns: num(rawStats.nightmareRuns, 0, 1_000_000, 0),
       bestNightmareScore: num(rawStats.bestNightmareScore, 0, 9_999_999, 0),
       wins: num(rawStats.wins, 0, 1_000_000, 0),
+      survivedMs: num(rawStats.survivedMs, 0, 2_000_000_000_000, 0),
+      bestSurvivalMs: num(
+        rawStats.bestSurvivalMs,
+        0,
+        2_000_000_000_000,
+        0,
+      ),
     },
     ownedSkins,
     ownedBackgrounds,
@@ -355,6 +393,8 @@ export type RunResult = {
   nightmare: boolean;
   won: boolean;
   rules: GameRules;
+  /** Wall-clock milliseconds the snake stayed alive in this run. */
+  survivedMs?: number;
 };
 
 export type RunReward = {
@@ -364,6 +404,10 @@ export type RunReward = {
   levelAfter: LevelState;
   /** Extra coins granted by levels crossed during this run. */
   levelBonus: number;
+  /** Coins granted purely for staying alive. */
+  survival: number;
+  /** Milliseconds survived, echoed for the run summary. */
+  survivedMs: number;
 };
 
 /** Level-ups pay a coin bonus so progress always feels rewarding. */
@@ -375,7 +419,9 @@ export function levelUpBonus(from: LevelState, to: LevelState): number {
 export function applyRun(progress: Progress, run: RunResult): { next: Progress; reward: RunReward } {
   const levelBefore = levelState(progress.xp);
   const gainedXp = runXp(run.score, run.apples, run.mode);
-  const gainedCoins = runCoins(run.score, run.apples, run.mode);
+  const survivedMs = Math.max(0, Math.round(run.survivedMs ?? 0));
+  const gainedSurvival = survivalCoins(survivedMs, run.mode);
+  const gainedCoins = runCoins(run.score, run.apples, run.mode) + gainedSurvival;
   const nextXp = Math.min(50_000_000, progress.xp + gainedXp);
   const levelAfter = levelState(nextXp);
   const levelBonus = levelUpBonus(levelBefore, levelAfter);
@@ -393,6 +439,8 @@ export function applyRun(progress: Progress, run: RunResult): { next: Progress; 
         ? Math.max(progress.stats.bestNightmareScore, Math.round(run.score))
         : progress.stats.bestNightmareScore,
       wins: progress.stats.wins + (run.won ? 1 : 0),
+      survivedMs: (progress.stats.survivedMs ?? 0) + survivedMs,
+      bestSurvivalMs: Math.max(progress.stats.bestSurvivalMs ?? 0, survivedMs),
     },
   };
   return {
@@ -403,6 +451,8 @@ export function applyRun(progress: Progress, run: RunResult): { next: Progress; 
       levelBefore,
       levelAfter,
       levelBonus,
+      survival: gainedSurvival,
+      survivedMs,
     },
   };
 }
@@ -513,7 +563,9 @@ export type AchievementId =
   | "victory"
   | "shopper"
   | "glowUp"
-  | "collector";
+  | "collector"
+  | "survivor"
+  | "endurance";
 
 export type Achievement = {
   id: AchievementId;
@@ -546,6 +598,17 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
       3,
   },
   { id: "glowUp", reward: 260, test: (p) => (p.ownedAuras ?? []).length >= 3 },
+  // Staying alive is its own skill: a minute in one run, then ten minutes total.
+  {
+    id: "survivor",
+    reward: 180,
+    test: (p) => (p.stats.bestSurvivalMs ?? 0) >= 60_000,
+  },
+  {
+    id: "endurance",
+    reward: 420,
+    test: (p) => (p.stats.survivedMs ?? 0) >= 600_000,
+  },
   {
     id: "collector",
     reward: 600,

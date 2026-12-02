@@ -1329,3 +1329,46 @@
   border-color: #59723f;
   box-shadow: 0 0 0 1px #b6ee7733 inset;
 }
+
+/* ------------------------------------------------------- survival pay HUD */
+
+/* The clock and its coin total sit next to Best without crowding the cabinet. */
+.hud-metric.survival-metric .survival-value {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--accent, #b7eb66);
+}
+
+.survival-pay {
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent, #b7eb66);
+  background: color-mix(in srgb, var(--accent, #b7eb66) 16%, transparent);
+  white-space: nowrap;
+}
+
+.state-overlay > .run-survival {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: -12px 0 18px;
+  font-size: 10px;
+  color: #9fe08a;
+}
+
+.run-survival > i {
+  width: 3px;
+  height: 3px;
+  background: #6e7471;
+}
+
+@media (max-width: 780px) {
+  .hud-metric.survival-metric .survival-pay {
+    display: none;
+  }
+}

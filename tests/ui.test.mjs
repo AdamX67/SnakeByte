@@ -450,13 +450,13 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
 });
 
 
-test("ChatPanel stays compact: nickname entry, unconfigured notice, share button", () => {
+test("ChatPanel stays compact: nickname entry, local-lobby notice, share button", () => {
   const html = renderToStaticMarkup(
     React.createElement(ChatPanel, {
       collapsed: false,
       onToggleCollapsed: () => {},
       messages: [],
-      status: { state: "unconfigured" },
+      status: { state: "error", message: "storage unavailable" },
       nickname: "",
       onNickname: () => {},
       share: null,
@@ -465,25 +465,29 @@ test("ChatPanel stays compact: nickname entry, unconfigured notice, share button
   );
 
   assert.match(html, /data-testid="chat-dock"/);
-  assert.match(html, /data-configured="false"/);
+  // Local chat is always available; the dock advertises that it is local.
+  assert.match(html, /data-configured="true"/);
+  assert.match(html, /data-local="true"/);
   assert.match(html, /data-testid="chat-nickname"/);
-  assert.match(html, /data-testid="chat-input" disabled=""/);
+  // Local chat never disables the composer; sharing needs a finished run.
+  assert.doesNotMatch(html, /data-testid="chat-input" disabled=""/);
   assert.match(html, /data-testid="share-score"/);
-  // The share action is now an icon button inside the compose row.
+  // The share action is an icon button inside the compose row, and it is
+  // disabled until the run is over (no share target yet).
   assert.match(html, /class="chat-icon-button" disabled=""/);
   assert.match(html, /aria-label="[^"]*"[^>]*data-testid="share-score"/);
   // No bulky header/score-card/actions chrome remains.
   assert.doesNotMatch(html, /chat-head/);
   assert.doesNotMatch(html, /chat-actions/);
   assert.doesNotMatch(html, /chat-privacy/);
-  assert.match(html, /Chat isn&#x27;t hooked up yet/);
+  assert.doesNotMatch(html, /Firebase/);
   assert.match(html, /aria-live="polite"/);
   assert.match(html, /role="log"/);
   assert.match(html, /aria-expanded="true"/);
   assert.doesNotMatch(html, /dangerouslySetInnerHTML/);
 });
 
-test("ChatPanel renders escaped text and one-line score shares for a live room", () => {
+test("ChatPanel renders escaped text and one-line score shares for a local room", () => {
   const now = Date.now();
   const html = renderToStaticMarkup(
     React.createElement(
@@ -517,7 +521,7 @@ test("ChatPanel renders escaped text and one-line score shares for a live room",
             },
           },
         ],
-        status: { state: "live" },
+        status: { state: "local" },
         nickname: "Neo",
         onNickname: () => {},
         share: {
@@ -544,8 +548,8 @@ test("ChatPanel renders escaped text and one-line score shares for a live room",
   assert.doesNotMatch(html, /chat-score-value/);
   assert.doesNotMatch(html, /chat-score-foot/);
   assert.match(html, /data-testid="chat-message"/);
-  assert.match(html, /data-state="live"/);
-  assert.match(html, /data-testid="chat-status"[^>]*>.*已連線</);
+  assert.match(html, /data-state="local"/);
+  assert.match(html, /data-testid="chat-status"[^>]*>.*此裝置</);
 });
 
 test("ChatPanel collapses to a summary row without hiding the toggle", () => {

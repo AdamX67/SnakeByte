@@ -11,16 +11,13 @@ import {
   type ChatMessage,
   type ScoreCard,
 } from "../game/chat";
-import { pruneChatRoom, sendChatMessage, type ChatStatus } from "../game/liveChat";
-import { isLiveChatConfigured } from "../game/firebaseConfig";
+import { sendChatMessage, type ChatStatus } from "../game/localChat";
 
 export type ShareTarget = ScoreCard | null;
 
 const STATUS_COPY = {
-  live: "statusLive",
-  connecting: "statusConnecting",
+  local: "statusLocal",
   error: "statusError",
-  unconfigured: "statusUnconfigured",
 } as const;
 
 /**
@@ -58,9 +55,9 @@ export function ChatPanel({
   const listRef = useRef<HTMLDivElement>(null);
   const lastSentAt = useRef({ text: 0, score: 0 });
   const seenCount = useRef(messages.length);
-  const pruned = useRef(false);
 
-  const configured = isLiveChatConfigured();
+  // Local chat is always available: it lives in this browser, not a server.
+  const configured = true;
 
   useEffect(() => {
     setNickDraft(nickname);
@@ -79,13 +76,6 @@ export function ChatPanel({
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, collapsed]);
 
-  // Expired history is pruned once per session while connected.
-  useEffect(() => {
-    if (pruned.current || status.state !== "live" || !messages.length) return;
-    pruned.current = true;
-    void pruneChatRoom(messages);
-  }, [messages, status.state]);
-
   const commitNickname = useCallback(() => {
     const clean = nickDraft.trim();
     if (!clean) {
@@ -98,7 +88,7 @@ export function ChatPanel({
   }, [nickDraft, onNickname]);
 
   const submitText = useCallback(
-    async (event: React.FormEvent) => {
+    (event: React.FormEvent) => {
       event.preventDefault();
       const text = draftText.trim();
       if (!text) return;
@@ -115,17 +105,19 @@ export function ChatPanel({
       lastSentAt.current.text = stamp;
       setDraftText("");
       setNotice(null);
-      const result = await sendChatMessage(
+      const result = sendChatMessage(
         { kind: "text", nick: nickname, text },
         { now: stamp },
       );
-      if (!result.ok && (result.reason === "failed" || result.reason === "rate-limited"))
-        setNotice(result.reason === "failed" ? "sendFailed" : "rateLimited");
+      if (!result.ok) {
+        setNotice(result.reason === "rate-limited" ? "rateLimited" : "sendFailed");
+        setDraftText(text);
+      }
     },
     [draftText, nickname],
   );
 
-  const shareScore = useCallback(async () => {
+  const shareScore = useCallback(() => {
     if (!nickname) {
       setEditingNick(true);
       setNotice("nicknameInvalid");
@@ -139,14 +131,14 @@ export function ChatPanel({
     }
     lastSentAt.current.score = stamp;
     setNotice(null);
-    const result = await sendChatMessage(
+    const result = sendChatMessage(
       { kind: "score", nick: nickname, card: share },
       { now: stamp },
     );
     if (result.ok) {
       onShared();
       setNotice("sharedNotice");
-    } else if (result.reason === "failed") setNotice("sendFailed");
+    } else setNotice("sendFailed");
   }, [share, nickname, onShared]);
 
   return (
@@ -156,6 +148,7 @@ export function ChatPanel({
       data-testid="chat-dock"
       data-state={status.state}
       data-configured={configured ? "true" : "false"}
+      data-local="true"
     >
       <button
         type="button"
@@ -233,10 +226,10 @@ export function ChatPanel({
           )}
         </div>
 
-        {!configured && (
+        {status.state === "error" && (
           <div className="chat-empty chat-unconfigured" role="status">
-            <strong>{t.chat.unconfiguredTitle}</strong>
-            <p>{t.chat.unconfiguredBody}</p>
+            <strong>{t.chat.localTitle}</strong>
+            <p>{t.chat.localBody}</p>
           </div>
         )}
 
@@ -299,7 +292,7 @@ export function ChatPanel({
           <button
             type="button"
             className="chat-icon-button"
-            onClick={() => void shareScore()}
+            onClick={shareScore}
             disabled={!configured || !share}
             aria-label={t.chat.shareScore}
             title={share ? t.chat.shareScore : t.chat.shareScoreHint}
