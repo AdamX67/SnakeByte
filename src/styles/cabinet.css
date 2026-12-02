@@ -409,7 +409,10 @@ button:disabled:focus {
 .game-screen {
   position: relative;
   width: 100%;
-  aspect-ratio: 1.78;
+  /* The field is COLS x ROWS = 30 x 18, so 1.667 is the tallest this box can be
+     without stretching the grid. Every breakpoint below caps at this value; a
+     larger ratio adds height the canvas does not need. */
+  aspect-ratio: 1.6667;
   overflow: hidden;
   isolation: isolate;
   container-type: inline-size;
@@ -1470,7 +1473,7 @@ kbd {
   }
 
   .game-screen {
-    aspect-ratio: 1.67;
+    aspect-ratio: 1.6667;
   }
 
   .controls-strip {
@@ -2406,5 +2409,90 @@ kbd {
 
   .touch-controls > span {
     font-size: 9px;
+  }
+}
+
+
+/* ------------------------------------------------------------------ fit-height
+   Width is not the only constraint. A 1280x720 laptop is wide but short, and a
+   phone held sideways is shorter still. At those sizes a full-width screen made
+   the page taller than the viewport, which pushes the cabinet off-screen and
+   forces a scroll before you can even press Start.
+
+   Rather than cap the height (which would squash the field), the screen gives up
+   *width* until it fits the height that is left:
+
+       width: min(100%, (100vh - chrome) * ratio)
+
+   `--screen-chrome` is everything above the screen that the layout spends on
+   other things: header, main padding, cabinet HUD and status line. Each
+   breakpoint sets its own value, because the real total is 188px on a small
+   phone and 333px on a wide desktop — a single constant would either overflow
+   the short cases or waste space on the tall ones.
+
+   The canvas measures its own box, so a smaller box is a smaller field at the
+   same 30x18 ratio, never a squashed one.
+   ------------------------------------------------------------------------- */
+
+/* Sideways phones: no room for a side column or the control strip beside the
+   field, so the layout collapses even though the width alone would allow two. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .cabinet {
+    --screen-chrome: 210px;
+  }
+
+  .main-content {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .arcade-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .controls-strip {
+    margin-top: 12px;
+    min-height: 0;
+    padding: 8px 14px;
+  }
+
+  .game-screen {
+    width: min(100%, (100vh - var(--screen-chrome)) * 1.6667);
+    margin-inline: auto;
+  }
+}
+
+/* Short desktops and tablets in landscape: keep the side panel, but stop the
+   field from claiming height the viewport does not have. */
+@media (max-height: 780px) and (min-width: 761px) {
+  .cabinet {
+    --screen-chrome: 300px;
+  }
+
+  .game-screen {
+    width: min(100%, (100vh - var(--screen-chrome)) * 1.6667);
+    margin-inline: auto;
+  }
+
+  .controls-strip {
+    min-height: 0;
+    padding-block: 10px;
+    margin-top: 16px;
+  }
+}
+
+/* Ordinary desktops with only ~800px of height (a 1536x864 or 1920x900 laptop,
+   or a browser with a thick toolbar area): the side panel fits, but the field
+   still has to stop at the viewport edge. The budget is the real chrome total of
+   333px at this width, plus a little breathing room. */
+@media (max-height: 920px) and (min-width: 1191px) {
+  .cabinet {
+    --screen-chrome: 348px;
+  }
+
+  .game-screen {
+    width: min(100%, (100vh - var(--screen-chrome)) * 1.6667);
+    margin-inline: auto;
   }
 }
