@@ -26,8 +26,16 @@ export type FirewallEnvironment = {
   storageProto?: Storage;
 };
 
+/**
+ * The single origin accounts may talk to. Kept as a literal here (rather than
+ * importing `account.ts`) so the firewall has no dependency on the Supabase
+ * client and still installs first, before any other module loads.
+ */
+const ACCOUNT_ORIGIN = "https://lubgxdkteahfdyexxmph.supabase.co";
+
 const RULES = [
   "network-deny",
+  "accounts-allowlist",
   "navigation-deny",
   "frame-deny",
   "secure-origin",
@@ -118,6 +126,35 @@ function installStorageGuard(
   );
 }
 
+/**
+ * Resolves the origin a `fetch` call would hit, without ever throwing. Anything
+ * that cannot be resolved to a clean URL is treated as untrusted.
+ */
+function accountOriginOf(input: unknown): string {
+  try {
+    const raw =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input && typeof input === "object" && "url" in input
+            ? String((input as { url: unknown }).url)
+            : "";
+    if (!raw) return "";
+    const parsed = new URL(raw, "https://invalid.local");
+    // `new URL` silently strips `user:pass@` from the authority, which would let
+    // `https://user:pass@allowed.host` pass as the allowed origin. Credentials in
+    // a URL are never needed here, so anything carrying them is refused.
+    if (parsed.username || parsed.password) return "";
+    // A relative input is resolved against a placeholder and must not be
+    // mistaken for an absolute URL.
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(raw.trim())) return "";
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+}
+
 function isCrossOriginFramed(win: Window): boolean {
   try {
     return win.top !== win.self;
@@ -178,9 +215,20 @@ export function applyFirewallToEnvironment(
   const winRecord = win as unknown as Record<string, unknown>;
   const navRecord = nav as unknown as Record<string, unknown>;
   let ok = true;
-  // Live chat is stored locally now, so nothing in the app may reach the
-  // network at all: every outbound call is denied.
-  ok = guard(winRecord, "fetch", () => deny("fetch")) && ok;
+  // Chat is stored locally, so the app reaches the network only for accounts.
+  // The wrapper resolves the request URL and compares its origin against a
+  // fixed allowlist: everything except the accounts origin is still denied,
+  // including lookalike hosts, other ports, and plain HTTP.
+  const originalFetch = winRecord.fetch as
+    | ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>)
+    | undefined;
+  ok =
+    guard(winRecord, "fetch", function (this: unknown, ...args: unknown[]) {
+      const target = accountOriginOf(args[0]);
+      if (target === ACCOUNT_ORIGIN && originalFetch)
+        return originalFetch.apply(win, args as [RequestInfo, RequestInit?]);
+      return deny("fetch");
+    }) && ok;
   ok =
     guard(winRecord, "XMLHttpRequest", function () {
       deny("XMLHttpRequest");
@@ -213,7 +261,9 @@ export function applyFirewallToEnvironment(
     targetStatus.mode = "active";
     targetStatus.reason = "Active";
   }
-  return { ...targetStatus, rules: [...targetStatus.rules] };
+  // Returned live, not copied: `blocked` keeps incrementing as the app runs, and
+  // a snapshot would report zero forever.
+  return targetStatus;
 }
 
 /** Installs the guard before React or the integrity check runs. */

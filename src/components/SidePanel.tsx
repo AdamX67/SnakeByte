@@ -10,6 +10,7 @@ import {
   type GameRules,
 } from "../game/rules";
 import { DEFAULT_SNAKE_COLOR, SNAKE_COLOR_PRESETS } from "../game/snakeColor";
+import { AccountPanel, type AccountStatus } from "./AccountPanel";
 import {
   ACHIEVEMENTS,
   AURAS,
@@ -47,6 +48,8 @@ export type MenuHandlers = {
   onMusic: () => void;
   onLanguage: () => void;
   onRules: () => void;
+  onSignIn: (email: string, password: string) => void;
+  onSignOut: () => void;
 };
 
 type TabDef = { id: PanelTab; icon: "flag" | "coin" | "palette" | "sliders" };
@@ -140,6 +143,9 @@ export function SidePanel({
   theme,
   sound,
   music,
+  accountEmail,
+  accountStatus,
+  accountMessage,
   handlers,
 }: {
   tab: PanelTab;
@@ -157,6 +163,9 @@ export function SidePanel({
   theme: "dark" | "light";
   sound: boolean;
   music: boolean;
+  accountEmail: string | null;
+  accountStatus: AccountStatus;
+  accountMessage: string | null;
   handlers: MenuHandlers;
 }) {
   const { t } = useI18n();
@@ -1096,6 +1105,13 @@ export function SidePanel({
                 </button>
               </div>
             </div>
+            <AccountPanel
+              email={accountEmail}
+              status={accountStatus}
+              message={accountMessage}
+              onSignIn={handlers.onSignIn}
+              onSignOut={handlers.onSignOut}
+            />
             <div
               className={`nightmare-card ${progress.nightmareUnlocked ? "unlocked" : "sealed"}`}
               data-testid="nightmare-card"

@@ -13,6 +13,12 @@ import {
   fingerprintHtml,
 } from "./seal-lib.mjs";
 
+/**
+ * The one origin this app is allowed to reach. Declared before anything else so
+ * every enforcement layer below can cite the same value.
+ */
+const APPROVED_CONNECT = "https://lubgxdkteahfdyexxmph.supabase.co";
+
 const failures = [];
 const checks = [];
 const pass = (name) => checks.push(name);
@@ -87,12 +93,22 @@ if (html) {
   // Chat is stored locally, so the page must not be able to make any network
   // request at all: `connect-src 'none'` is the only acceptable value.
   const connect = (directives.get("connect-src") ?? []).filter(Boolean);
-  if (connect.length !== 1 || connect[0] !== "'none'") {
+  // Accounts are the single sanctioned network path, and the app talks to
+  // exactly one origin. Chat stays local, so no other host may be reachable.
+  if (connect.length !== 1 || connect[0] !== APPROVED_CONNECT) {
     fail(
       "CSP network access",
-      "connect-src must be exactly 'none' (live chat is local)",
+      `connect-src must be exactly ${APPROVED_CONNECT} (accounts only)`,
     );
-  }
+  } else pass("connect-src allows exactly one approved origin");
+  const remoteHosts = [
+    ...meta.matchAll(/https:\/\/[^\s;'"`]+/gi),
+  ].map((match) => match[0]);
+  if (remoteHosts.some((host) => host !== APPROVED_CONNECT))
+    fail(
+      "CSP remote origin",
+      `only ${APPROVED_CONNECT} may appear in the CSP, saw ${remoteHosts.join(", ")}`,
+    );
   if (/script-src[^;]*https?:/i.test(meta))
     fail("CSP remote script", "script-src must not allow remote origins");
   if (!meta) fail("CSP meta tag", "CSP must be present in the built document");
@@ -198,12 +214,16 @@ if (!expectedSeal) {
 }
 
 const prodDeps = Object.keys(pkg.dependencies ?? {}).sort();
-if (JSON.stringify(prodDeps) !== JSON.stringify(["react", "react-dom"]))
+// One backend client is allowed; everything else must stay framework-only.
+const ALLOWED_DEPS = ["@supabase/supabase-js", "react", "react-dom"];
+if (JSON.stringify(prodDeps) !== JSON.stringify(ALLOWED_DEPS))
   fail(
     "production dependencies",
-    `expected only react and react-dom, got ${prodDeps.join(", ")}`,
+    `expected exactly ${ALLOWED_DEPS.join(", ")}, got ${prodDeps.join(", ")}`,
   );
 else pass("minimal production dependency surface");
+if (prodDeps.some((name) => /server|express|next|wrangler/i.test(name)))
+  fail("server dependency", "this app ships as static files only");
 
 if (
   dirExists("dist") &&
@@ -243,7 +263,23 @@ const sourceText = sourceFiles
   .filter((name) => !name.endsWith("firewall.ts"))
   .map((name) => read(join("src", name)))
   .join("\n");
-const nonChatSourceText = sourceText;
+// `account.ts` and `syncPayload.ts` are the only modules allowed to name the
+// backend. They are scanned separately below, so the exemption cannot silently
+// become a loophole for the rest of the app.
+const ACCOUNT_MODULES = ["account.ts", "syncPayload.ts"];
+const appOnlySourceText = sourceFiles
+  .filter(
+    (name) =>
+      !name.endsWith("firewall.ts") &&
+      !ACCOUNT_MODULES.some((module) => name.endsWith(module)),
+  )
+  .map((name) => read(join("src", name)))
+  .join("\n");
+const accountSourceText = sourceFiles
+  .filter((name) => ACCOUNT_MODULES.some((module) => name.endsWith(module)))
+  .map((name) => read(join("src", name)))
+  .join("\n");
+const nonChatSourceText = appOnlySourceText;
 const nonStorageSourceText = sourceFiles
   .filter(
     (name) =>
@@ -278,6 +314,30 @@ for (const [name, pattern, scoped] of [
 pass(
   "no service worker, cookies, indexedDB, WebSocket, fetch, beacon, HTML-injection, dynamic-code, messaging, unguarded localStorage, or remote-origin APIs in app source",
 );
+
+// The account modules are the one exemption above, so they get their own
+// stricter checks: exactly one literal origin, no storage, no messaging, and no
+// secret that must never ship.
+const accountOrigins = [
+  ...accountSourceText.matchAll(/https:\/\/([^\s"'`)]+)/gi),
+].map((match) => `https://${match[1]}`);
+const uniqueOrigins = [...new Set(accountOrigins)];
+if (uniqueOrigins.length !== 1 || uniqueOrigins[0] !== APPROVED_CONNECT)
+  fail(
+    "account origin",
+    `account modules must reference only ${APPROVED_CONNECT}, saw ${uniqueOrigins.join(", ") || "none"}`,
+  );
+else pass("account modules reference exactly one approved origin");
+
+if (/service_role|SUPABASE_SERVICE|sb_secret_/i.test(accountSourceText))
+  fail("service key", "a service-role key must never reach the client bundle");
+if (/\blocalStorage\b/.test(accountSourceText))
+  fail(
+    "account storage",
+    "session persistence belongs to the storage adapter, not the account module",
+  );
+if (/postMessage\s*\(|document\.cookie|indexedDB/.test(accountSourceText))
+  fail("account exfiltration channel", "unexpected messaging or storage API");
 
 const firewallSource = "src/game/firewall.ts";
 const firewallConfig = "firewall/nginx.conf";

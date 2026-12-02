@@ -30,6 +30,8 @@ export type IconName =
   | "chat"
   | "send"
   | "user"
+  | "eye"
+  | "eyeOff"
   | "lock"
   | "timer";
 
@@ -228,6 +230,18 @@ export function Icon({ name, size = 18, className = "" }: IconProps) {
       <>
         <circle cx="12" cy="8" r="4" />
         <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+      </>
+    ),
+    eye: (
+      <>
+        <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" />
+        <circle cx="12" cy="12" r="2.8" />
+      </>
+    ),
+    eyeOff: (
+      <>
+        <path d="M2 12s3.6-6.5 10-6.5c1.8 0 3.4.5 4.7 1.3M22 12s-3.6 6.5-10 6.5c-1.8 0-3.4-.5-4.7-1.3" />
+        <path d="M4 20 20 4" />
       </>
     ),
     lock: (

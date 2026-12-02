@@ -15,6 +15,7 @@
     "verify": "npm run typecheck && npm run build && npm run security-check && npm test"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
