@@ -1,0 +1,2016 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05060f">
+<title>Snake Byte — Bit Arcade</title>
+<style>
+/* ============================================================
+   SNAKE BYTE — retro neon Bit Arcade
+   Every token below is a literal, so the file renders correctly
+   even when opened straight from disk with no build step.
+   ============================================================ */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0;background:#05060f;color:#eaf2ff;
+  font-family:"Courier New",Courier,ui-monospace,monospace;
+  overflow:hidden;
+  background-image:
+    radial-gradient(circle at 12% 8%,rgba(255,0,214,.16),transparent 45%),
+    radial-gradient(circle at 88% 92%,rgba(0,240,255,.16),transparent 45%),
+    linear-gradient(#05060f,#070a18 60%,#04050c);
+}
+body::after{ /* scanlines */
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:90;opacity:.35;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.55) 0 1px,transparent 1px 3px);
+  mix-blend-mode:multiply;
+}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:2px solid #00f0ff;outline-offset:3px}
+.hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------------------------------------------------------- shells */
+#app{position:relative;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.screen{flex:1;min-height:0;display:flex;flex-direction:column}
+.topbar{
+  display:flex;align-items:center;gap:10px;padding:9px 12px;
+  background:linear-gradient(180deg,rgba(12,16,36,.98),rgba(9,12,28,.92));
+  border-bottom:1px solid rgba(0,240,255,.28);
+  box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:20;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:8px;margin-right:auto;min-width:0}
+.brand .logo{
+  font-weight:900;font-size:15px;letter-spacing:2px;line-height:1;
+  color:#b8ff2b;text-shadow:0 0 10px rgba(184,255,43,.75);
+}
+.brand .logo b{color:#00f0ff;text-shadow:0 0 10px rgba(0,240,255,.8)}
+.brand small{display:block;font-size:7.5px;letter-spacing:2.6px;color:#7c8bb5;margin-top:3px}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;font-size:9px;letter-spacing:1.2px;
+  padding:5px 9px;border-radius:999px;border:1px solid rgba(0,240,255,.35);
+  background:rgba(0,240,255,.08);color:#cfefff;white-space:nowrap;
+}
+.chip b{color:#ffe95c}
+.tb-btn{
+  font-size:9.5px;letter-spacing:1.2px;padding:7px 11px;border-radius:9px;
+  border:1px solid rgba(184,255,43,.5);background:rgba(184,255,43,.12);
+  color:#e8ffbd;text-transform:uppercase;transition:transform .12s,box-shadow .12s,background .12s;
+}
+.tb-btn:hover{background:rgba(184,255,43,.22);box-shadow:0 0 16px rgba(184,255,43,.35);transform:translateY(-1px)}
+.tb-btn.ghost{border-color:rgba(0,240,255,.45);background:rgba(0,240,255,.1);color:#d6f7ff}
+.tb-btn.ghost:hover{background:rgba(0,240,255,.2);box-shadow:0 0 16px rgba(0,240,255,.35)}
+.gear{
+  width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  border:1px solid rgba(124,139,181,.32);color:#6f7fa8;background:rgba(255,255,255,.03);
+  transition:color .2s,transform .3s,border-color .2s;
+}
+.gear:hover{color:#9fb3e0;border-color:rgba(0,240,255,.4)}
+.gear.spin{transform:rotate(120deg)}
+
+/* ---------------------------------------------------------- map */
+.map-wrap{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth}
+.map-wrap::-webkit-scrollbar{width:8px}
+.map-wrap::-webkit-scrollbar-thumb{background:rgba(0,240,255,.3);border-radius:9px}
+#map{position:relative;width:100%;margin:0 auto}
+#path{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.node{
+  position:absolute;width:78px;height:100px;transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  transition:filter .2s;
+}
+.node .disc{
+  position:relative;width:66px;height:66px;border-radius:50%;
+  display:grid;place-items:center;font-weight:900;font-size:23px;
+  transition:transform .15s,box-shadow .25s,border-color .25s;
+  border:3px solid #2a3557;background:radial-gradient(circle at 35% 28%,#1d2647,#0d1226 72%);
+  color:#55648c;
+}
+.node.locked .disc{border-color:#232c4a;background:radial-gradient(circle at 35% 28%,#141a30,#0a0e1c 72%);color:#3c4767}
+.node.locked .disc svg{width:23px;height:23px;color:#4d5a80}
+.node.done .disc{
+  border-color:#ffcf3d;color:#20180a;
+  background:radial-gradient(circle at 35% 28%,#ffe98a,#ffb300 78%);
+  box-shadow:0 0 18px rgba(255,179,0,.5),inset 0 -6px 14px rgba(120,70,0,.35);
+}
+.node.current .disc{
+  border-color:#b8ff2b;color:#07130a;
+  background:radial-gradient(circle at 35% 28%,#e5ff9c,#8fe300 78%);
+  box-shadow:0 0 0 4px rgba(184,255,43,.16),0 0 26px rgba(184,255,43,.6);
+  animation:pulse 1.8s ease-in-out infinite;
+}
+.node.open .disc{border-color:rgba(0,240,255,.55);color:#d7f7ff;background:radial-gradient(circle at 35% 28%,#152a44,#0b1424 78%)}
+.node:hover .disc{transform:translateY(-2px) scale(1.05)}
+.node:active .disc{transform:scale(.96)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 4px rgba(184,255,43,.14),0 0 18px rgba(184,255,43,.45)}50%{box-shadow:0 0 0 9px rgba(184,255,43,.06),0 0 34px rgba(184,255,43,.75)}}
+.stars{display:flex;gap:2px;height:14px;align-items:center}
+.stars svg{width:13px;height:13px;color:#333f63}
+.stars svg.on{color:#ffd23f;filter:drop-shadow(0 0 4px rgba(255,210,63,.75))}
+.node .tag{font-size:7.5px;letter-spacing:1.4px;color:#66759c;text-transform:uppercase}
+.node.current .tag{color:#b8ff2b}
+.node .tag.hardline{color:#ff8fd9}
+
+.map-banner{
+  position:sticky;top:0;z-index:5;text-align:center;padding:10px 12px 8px;
+  background:linear-gradient(180deg,rgba(5,6,15,.96),rgba(5,6,15,.6),transparent);
+  pointer-events:none;
+}
+.map-banner h1{margin:0;font-size:19px;letter-spacing:4px;color:#fff;text-shadow:0 0 16px rgba(255,0,214,.55)}
+.map-banner p{margin:4px 0 0;font-size:8.5px;letter-spacing:2px;color:#7c8bb5}
+
+/* ---------------------------------------------------------- game */
+.game-wrap{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:8px}
+.stage{width:100%;max-width:560px;display:flex;flex-direction:column;gap:8px}
+.hud{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:9px;letter-spacing:1.1px}
+.hud .box{
+  flex:1;min-width:76px;padding:7px 9px;border-radius:10px;
+  background:linear-gradient(180deg,rgba(20,27,52,.95),rgba(10,14,30,.95));
+  border:1px solid rgba(0,240,255,.25);
+}
+.hud .box span{display:block;color:#7c8bb5;font-size:7.5px;letter-spacing:1.6px;margin-bottom:3px}
+.hud .box b{font-size:16px;color:#fff;letter-spacing:1px}
+.hud .box.acc b{color:#b8ff2b}
+.hud .box.warn b{color:#ff8fd9}
+.canvas-shell{
+  position:relative;width:100%;border-radius:14px;overflow:hidden;
+  border:2px solid rgba(0,240,255,.32);
+  box-shadow:0 0 0 1px rgba(255,0,214,.18),0 14px 40px rgba(0,0,0,.6),0 0 40px rgba(0,240,255,.12);
+  background:#060912;
+}
+canvas#board{display:block;width:100%;height:auto;touch-action:none}
+.progress{
+  position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.55);
+}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b8ff2b,#00f0ff);box-shadow:0 0 12px rgba(0,240,255,.8);transition:width .2s}
+.touchpad{display:none;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(3,60px);gap:6px;justify-content:center;margin-top:2px}
+.touchpad button{
+  border-radius:12px;border:1px solid rgba(0,240,255,.35);
+  background:linear-gradient(180deg,rgba(20,27,52,.95),rgba(9,13,28,.95));
+  color:#9ff3ff;font-size:20px;display:grid;place-items:center;
+  box-shadow:0 3px 0 rgba(0,240,255,.14);transition:transform .08s,background .1s;
+}
+.touchpad button:active{transform:translateY(2px);background:rgba(0,240,255,.28)}
+.touchpad .u{grid-area:1/2}.touchpad .l{grid-area:2/1}.touchpad .d{grid-area:3/2}.touchpad .r{grid-area:2/3}
+.touchpad .mid{grid-area:2/2;border-style:dashed;opacity:.5;font-size:8px;letter-spacing:1px}
+@media (hover:none) and (pointer:coarse){.touchpad{display:grid}}
+
+/* ---------------------------------------------------------- overlays */
+.overlay{
+  position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:16px;
+  background:rgba(3,5,12,.82);backdrop-filter:blur(6px);
+  animation:fade .18s ease-out;
+}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.card{
+  width:100%;max-width:400px;border-radius:16px;padding:18px;
+  background:linear-gradient(180deg,#141c38,#0b1022);
+  border:1px solid rgba(0,240,255,.32);
+  box-shadow:0 0 0 1px rgba(255,0,214,.16),0 24px 60px rgba(0,0,0,.7),0 0 50px rgba(0,240,255,.14);
+  animation:pop .2s cubic-bezier(.2,.9,.3,1.3);
+}
+@keyframes pop{from{transform:scale(.94) translateY(8px);opacity:0}to{transform:none;opacity:1}}
+.card h2{margin:0 0 4px;font-size:16px;letter-spacing:2.4px;color:#fff}
+.card h2 em{font-style:normal;color:#ff4fd8}
+.card .sub{margin:0 0 14px;font-size:8.5px;letter-spacing:1.5px;color:#7c8bb5}
+.card .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.card .row>*{flex:1}
+.field{display:block;margin-bottom:9px}
+.field span{display:block;font-size:7.5px;letter-spacing:1.8px;color:#7c8bb5;margin-bottom:4px;text-transform:uppercase}
+.field input{
+  width:100%;padding:9px 10px;border-radius:9px;font-family:inherit;font-size:12px;
+  color:#eaf2ff;background:#080c1a;border:1px solid rgba(0,240,255,.28);
+}
+.field input:focus{outline:none;border-color:#00f0ff;box-shadow:0 0 0 2px rgba(0,240,255,.14)}
+.notice{font-size:8.5px;letter-spacing:.7px;margin:8px 0 0;min-height:12px;color:#ff9f7a}
+.notice.ok{color:#b8ff2b}
+.btn{
+  padding:11px 14px;border-radius:10px;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;
+  font-weight:700;transition:transform .12s,box-shadow .12s,filter .12s;
+}
+.btn.primary{background:linear-gradient(180deg,#c9ff5c,#8fe300);color:#0a1403;box-shadow:0 4px 0 #5a9100,0 0 22px rgba(184,255,43,.35)}
+.btn.primary:hover{transform:translateY(-1px);box-shadow:0 5px 0 #5a9100,0 0 30px rgba(184,255,43,.5)}
+.btn.primary:active{transform:translateY(3px);box-shadow:0 1px 0 #5a9100}
+.btn.ghost{border:1px solid rgba(0,240,255,.4);color:#cdf3ff;background:rgba(0,240,255,.08)}
+.btn.ghost:hover{background:rgba(0,240,255,.18)}
+.btn.danger{border:1px solid rgba(255,79,150,.55);color:#ffc7dd;background:rgba(255,79,150,.12)}
+.btn.danger:hover{background:rgba(255,79,150,.22)}
+.btn.wide{width:100%}
+
+/* result / pause cards */
+.hero-num{font-size:40px;font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 0 22px rgba(0,240,255,.6);line-height:1}
+.hero-num small{display:block;font-size:8px;letter-spacing:2.5px;color:#7c8bb5;margin-top:6px;text-shadow:none}
+.star-line{display:flex;justify-content:center;gap:6px;margin:12px 0 4px}
+.star-line svg{width:27px;height:27px;color:#2b3454}
+.star-line svg.on{color:#ffd23f;filter:drop-shadow(0 0 8px rgba(255,210,63,.8))}
+.stat-line{display:flex;justify-content:space-between;font-size:9px;letter-spacing:1.1px;color:#93a2c8;padding:5px 0;border-bottom:1px dashed rgba(124,139,181,.18)}
+.stat-line b{color:#eaf2ff}
+
+/* leaderboard */
+.lb{max-height:46vh;overflow:auto;margin:6px -4px 0;padding:0 4px}
+.lb-row{display:grid;grid-template-columns:26px 1fr auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed rgba(124,139,181,.16);font-size:10px}
+.lb-row .rk{font-weight:900;color:#00f0ff}
+.lb-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dbe6ff}
+.lb-row .lv{font-size:8px;letter-spacing:1px;color:#7c8bb5}
+.lb-row .sc{font-weight:700;color:#ffe95c}
+.lb-row.me{background:rgba(184,255,43,.08);border-radius:6px}
+
+/* ---------------------------------------------------------- admin */
+#admin{position:fixed;inset:0;z-index:80;pointer-events:none}
+#admin.on{pointer-events:auto}
+.admin-panel{
+  position:absolute;right:10px;top:10px;width:min(310px,calc(100vw - 20px));
+  max-height:calc(100dvh - 20px);overflow:auto;padding:12px;border-radius:14px;
+  background:linear-gradient(180deg,rgba(2,24,20,.98),rgba(1,12,10,.98));
+  border:1px solid rgba(57,255,178,.55);color:#c9ffe9;
+  box-shadow:0 0 0 1px rgba(57,255,178,.14),0 22px 60px rgba(0,0,0,.75),0 0 40px rgba(57,255,178,.18);
+  font-size:9.5px;transform:translateY(-12px) scale(.98);opacity:0;transition:.18s;
+}
+#admin.on .admin-panel{transform:none;opacity:1}
+.admin-panel h3{margin:0 0 3px;font-size:11px;letter-spacing:2.4px;color:#39ffb2}
+.admin-panel .hint{font-size:7.5px;letter-spacing:1.2px;color:#5fbf9d;margin:0 0 10px}
+.admin-panel .grip{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.admin-close{width:22px;height:22px;border-radius:6px;border:1px solid rgba(57,255,178,.35);color:#8fffd6;display:grid;place-items:center}
+.admin-sec{border-top:1px dashed rgba(57,255,178,.22);margin-top:9px;padding-top:8px}
+.admin-sec label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:8.5px;letter-spacing:1px;margin-bottom:6px;color:#a8f7d9}
+.admin-btn{
+  width:100%;text-align:left;padding:8px 9px;margin-bottom:5px;border-radius:8px;font-size:8.5px;letter-spacing:1px;
+  border:1px solid rgba(57,255,178,.35);background:rgba(57,255,178,.1);color:#d6ffef;transition:.12s;
+}
+.admin-btn:hover{background:rgba(57,255,178,.22);border-color:rgba(57,255,178,.6)}
+.admin-btn.danger{border-color:rgba(255,95,120,.5);background:rgba(255,95,120,.12);color:#ffd3dc}
+.switch{position:relative;width:38px;height:20px;border-radius:999px;background:#0c2a22;border:1px solid rgba(57,255,178,.4);transition:.16s;flex:none}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#5fbf9d;transition:.16s}
+.switch[aria-checked="true"]{background:rgba(57,255,178,.35);border-color:#39ffb2}
+.switch[aria-checked="true"]::after{left:20px;background:#c8ffe9;box-shadow:0 0 10px #39ffb2}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:9px;background:rgba(57,255,178,.22);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#39ffb2;box-shadow:0 0 10px rgba(57,255,178,.8);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#39ffb2;cursor:pointer}
+.admin-read{font-size:7.5px;letter-spacing:.8px;color:#6fd6b3;line-height:1.6}
+
+/* toasts */
+#toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:85;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{
+  padding:8px 14px;border-radius:999px;font-size:9px;letter-spacing:1.3px;
+  background:rgba(6,12,26,.95);border:1px solid rgba(0,240,255,.45);color:#d6f7ff;
+  box-shadow:0 0 24px rgba(0,240,255,.3);animation:toastIn .2s ease-out;
+}
+.toast.good{border-color:rgba(184,255,43,.55);color:#e8ffbd;box-shadow:0 0 24px rgba(184,255,43,.35)}
+.toast.bad{border-color:rgba(255,79,150,.55);color:#ffd0dd;box-shadow:0 0 24px rgba(255,79,150,.3)}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+@media (max-width:430px){
+  .brand .logo{font-size:13px}
+  .brand small{display:none}
+  .topbar{gap:6px;padding:7px 8px}
+  .tb-btn{padding:6px 8px;font-size:8px}
+  .chip{font-size:8px;padding:4px 7px}
+  .node{width:66px;height:92px}
+  .node .disc{width:58px;height:58px;font-size:20px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}
+
+/* ---------------------------------------------------------- segmented switch */
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:rgba(0,0,0,.45);border:1px solid rgba(0,240,255,.28);gap:2px}
+.seg button{
+  padding:5px 8px;border-radius:7px;font-size:8px;letter-spacing:1.2px;font-weight:700;
+  color:#7c8bb5;transition:.14s;
+}
+.seg button[aria-pressed="true"]{
+  color:#07130a;background:linear-gradient(180deg,#c9ff5c,#8fe300);
+  box-shadow:0 0 14px rgba(184,255,43,.5);
+}
+@media (max-width:400px){.seg button{padding:5px 6px;font-size:7px}}
+
+/* ---------------------------------------------------------- color swatches */
+.swatches{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:4px 0 14px}
+.swatch{
+  display:flex;align-items:center;gap:9px;padding:10px;border-radius:11px;text-align:left;
+  border:1px solid rgba(124,139,181,.25);background:rgba(255,255,255,.03);
+  color:#c9d6f2;font-size:9.5px;letter-spacing:1.2px;transition:.14s;
+}
+.swatch:hover{border-color:rgba(0,240,255,.45);background:rgba(0,240,255,.08)}
+.swatch i{width:19px;height:19px;border-radius:50%;flex:none;display:block}
+.swatch.on{border-color:#b8ff2b;background:rgba(184,255,43,.12);box-shadow:0 0 18px rgba(184,255,43,.28)}
+.swatch.on::after{content:"✓";margin-left:auto;color:#b8ff2b;font-weight:900}
+
+/* pixel display font for numbers and titles where it matters */
+.hero-num,.brand .logo,.map-banner h1,.hud .box b,.node .disc{
+  font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,"Courier New",monospace;
+  letter-spacing:1px;
+}
+.hero-num{font-size:26px;line-height:1.35}
+.brand .logo{font-size:11px;letter-spacing:1px}
+.brand .logo small{font-size:6px;letter-spacing:2px}
+.map-banner h1{font-size:13px;letter-spacing:1px}
+.node .disc{font-size:15px}
+.hud .box b{font-size:11px}
+.card h2{font-size:12px;letter-spacing:1px}
+@media (max-width:430px){.brand .logo{font-size:9px}.node .disc{font-size:12px}}
+
+/* keep top-bar buttons compact on narrow phones */
+@media (max-width:520px){
+  .tb-btn .lbl{display:none}
+  .tb-btn{padding:7px 9px}
+}
+
+</style>
+</head>
+<body>
+
+<!-- ======================= shared svg sprite ======================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 10V7a6 6 0 0 1 12 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4" y="10" width="16" height="11" rx="2.4" fill="currentColor"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5 6.2 20.6l1.1-6.5L2.6 9.5l6.5-.9z" fill="currentColor"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zm9 3.8l-2 .8a7.6 7.6 0 0 1-.6 1.5l1 1.9-2.6 2.6-1.9-1a7.6 7.6 0 0 1-1.5.6l-.8 2h-3.6l-.8-2a7.6 7.6 0 0 1-1.5-.6l-1.9 1L2.6 16.2l1-1.9a7.6 7.6 0 0 1-.6-1.5l-2-.8V8.4l2-.8c.15-.53.35-1.03.6-1.5l-1-1.9L5.2 1.6l1.9 1c.47-.25.97-.45 1.5-.6l.8-2h3.6l.8 2c.53.15 1.03.35 1.5.6l1.9-1 2.6 2.6-1 1.9c.25.47.45.97.6 1.5l2 .8z" fill="currentColor" transform="translate(0 1.2) scale(.92)"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path d="M3.6 21c.6-4.1 4.2-7 8.4-7s7.8 2.9 8.4 7z" fill="currentColor"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0z" fill="currentColor"/><path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M11 14h2v4h-2z" fill="currentColor"/><rect x="7.5" y="18" width="9" height="2.6" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24"><circle cx="12" cy="14.5" r="7" fill="currentColor"/><path d="M12 7.5c0-3 2-4.5 4-4.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<div id="app">
+
+  <!-- ======================= HOME / LEVEL MAP ======================= -->
+  <section id="home" class="screen">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">SNAKE<b>BYTE</b><small>BIT ARCADE</small></span>
+      </div>
+
+      <div class="seg" id="difficulty" role="group" aria-label="Difficulty">
+        <button data-diff="easy" aria-pressed="true">EASY</button>
+        <button data-diff="medium" aria-pressed="false">MED</button>
+        <button data-diff="hard" aria-pressed="false">HARD</button>
+      </div>
+
+      <button class="chip" id="colorPick" aria-label="Snake color">
+        <i id="colorDot" style="width:9px;height:9px;border-radius:50%;background:#39ff88;box-shadow:0 0 8px #39ff88"></i>
+        <span id="colorName">NEON</span>
+      </button>
+
+      <button class="tb-btn ghost" id="btnLeaders" aria-label="Leaderboard">🏆 <span class="lbl">BOARD</span></button>
+      <button class="tb-btn" id="btnAuth" aria-label="Log in or save progress">👤 <span class="lbl" id="authLbl">LOG IN</span></button>
+      <button class="gear" id="btnGear" aria-label="Settings" title="Settings"><svg width="15" height="15"><use href="#i-gear"/></svg></button>
+    </header>
+
+    <div class="map-wrap" id="mapWrap">
+      <div class="map-banner">
+        <h1>LEVEL MAP</h1>
+        <p id="mapSub">CLEAR EACH LEVEL TO UNLOCK THE NEXT</p>
+      </div>
+      <div id="map" aria-live="polite">
+        <svg id="path" aria-hidden="true">
+          <path id="pathGlow" fill="none" stroke="#00f0ff" stroke-width="7" stroke-linecap="round" stroke-opacity=".16"/>
+          <path id="pathLine" fill="none" stroke="#9fe8ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 11" stroke-opacity=".85"/>
+        </svg>
+        <!-- level nodes injected here -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= GAME ======================= -->
+  <section id="game" class="screen hidden">
+    <header class="topbar">
+      <button class="tb-btn ghost" id="btnQuit" aria-label="Back to map">← MAP</button>
+      <div class="brand" style="margin-right:0">
+        <span class="logo" style="font-size:12px" id="gameTitle">LEVEL 1</span>
+      </div>
+      <div class="chip" id="gameDiffChip">EASY</div>
+      <button class="tb-btn ghost" id="btnPause" aria-label="Pause">❚❚</button>
+    </header>
+
+    <div class="game-wrap">
+      <div class="stage">
+        <div class="hud">
+          <div class="box"><span>SCORE</span><b id="hudScore">0</b></div>
+          <div class="box acc"><span>BYTES</span><b id="hudBytes">0/10</b></div>
+          <div class="box"><span>STARS</span><b id="hudStars">☆</b></div>
+          <div class="box warn"><span>TIME</span><b id="hudTime">0:00</b></div>
+        </div>
+        <div class="canvas-shell">
+          <canvas id="board" width="640" height="480" aria-label="Snake Byte playfield"></canvas>
+          <div class="progress"><i id="goalBar"></i></div>
+        </div>
+        <div class="touchpad" id="touchpad" aria-label="Touch controls">
+          <button class="u" data-dir="up" aria-label="Up">▲</button>
+          <button class="l" data-dir="left" aria-label="Left">◀</button>
+          <button class="mid" disabled>D-PAD</button>
+          <button class="r" data-dir="right" aria-label="Right">▶</button>
+          <button class="d" data-dir="down" aria-label="Down">▼</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ======================= MODALS ======================= -->
+
+<!-- auth -->
+<div class="overlay hidden" id="mAuth" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="card">
+    <h2 id="authTitle">SAVE <em>PROGRESS</em></h2>
+    <p class="sub" id="authSub">CREATE AN ACCOUNT OR LOG IN — SAVED ON THIS DEVICE</p>
+
+    <form id="authForm" autocomplete="on" novalidate>
+      <label class="field"><span>Email</span>
+        <input id="authEmail" type="email" required placeholder="you@arcade.io" autocomplete="email">
+      </label>
+      <label class="field"><span>Password</span>
+        <input id="authPass" type="password" required minlength="6" placeholder="at least 6 characters" autocomplete="current-password">
+      </label>
+      <p class="notice" id="authNotice" role="status"></p>
+      <div class="row">
+        <button class="btn primary" type="submit" id="authGo">LOG IN</button>
+        <button class="btn ghost" type="button" id="authSwap">SIGN UP</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn ghost wide" type="button" id="authGuest">CONTINUE AS GUEST</button>
+      </div>
+    </form>
+
+    <div id="authSigned" class="hidden">
+      <p class="sub" style="margin-bottom:10px">SIGNED IN AS <b id="authWho" style="color:#b8ff2b"></b></p>
+      <div class="stat-line"><span>Levels cleared</span><b id="acctLevels">0</b></div>
+      <div class="stat-line"><span>Stars earned</span><b id="acctStars">0</b></div>
+      <div class="stat-line"><span>Best score</span><b id="acctBest">0</b></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" type="button" id="authSync">SYNC NOW</button>
+        <button class="btn ghost" type="button" id="authOut">LOG OUT</button>
+      </div>
+    </div>
+
+    <button class="btn ghost wide" style="margin-top:8px" type="button" id="authClose">CLOSE</button>
+  </div>
+</div>
+
+<!-- leaderboard -->
+<div class="overlay hidden" id="mLeaders" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+  <div class="card">
+    <h2 id="lbTitle">LEADER<em>BOARD</em></h2>
+    <p class="sub">LOCAL HIGH SCORES — BEST RUN PER ACCOUNT</p>
+    <div class="lb" id="lbBody"></div>
+    <div class="row"><button class="btn ghost wide" type="button" data-close="mLeaders">CLOSE</button></div>
+  </div>
+</div>
+
+<!-- level result -->
+<div class="overlay hidden" id="mResult" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+  <div class="card">
+    <h2 id="resTitle">LEVEL <em>CLEAR</em></h2>
+    <p class="sub" id="resSub">NICE RUN</p>
+    <div class="hero-num" id="resScore">0<small>SCORE</small></div>
+    <div class="star-line" id="resStars"></div>
+    <div class="stat-line"><span>Bytes collected</span><b id="resBytes">0</b></div>
+    <div class="stat-line"><span>Level best</span><b id="resBest">0</b></div>
+    <div class="stat-line"><span>Golden bytes</span><b id="resGold">0</b></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" type="button" id="resNext">NEXT LEVEL</button>
+      <button class="btn ghost" type="button" id="resRetry">REPLAY</button>
+    </div>
+    <button class="btn ghost wide" style="margin-top:8px" type="button" id="resMap">BACK TO MAP</button>
+  </div>
+</div>
+
+<!-- game over -->
+<div class="overlay hidden" id="mOver" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <div class="card">
+    <h2 id="overTitle">GAME <em>OVER</em></h2>
+    <p class="sub" id="overSub">THE SNAKE BIT ITSELF</p>
+    <div class="hero-num" id="overScore">0<small>SCORE</small></div>
+    <div class="stat-line"><span>Bytes collected</span><b id="overBytes">0</b></div>
+    <div class="stat-line"><span>Target</span><b id="overTarget">10</b></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" type="button" id="overRetry">TRY AGAIN</button>
+      <button class="btn ghost" type="button" id="overMap">MAP</button>
+    </div>
+  </div>
+</div>
+
+<!-- pause -->
+<div class="overlay hidden" id="mPause" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+  <div class="card">
+    <h2 id="pauseTitle">PAUSED</h2>
+    <p class="sub">TAKE A BREATH</p>
+    <div class="row">
+      <button class="btn primary" type="button" id="pauseResume">RESUME</button>
+      <button class="btn ghost" type="button" id="pauseQuit">QUIT</button>
+    </div>
+  </div>
+</div>
+
+<!-- color picker -->
+<div class="overlay hidden" id="mColor" role="dialog" aria-modal="true" aria-labelledby="colorTitle">
+  <div class="card">
+    <h2 id="colorTitle">SNAKE <em>COLOR</em></h2>
+    <p class="sub">PICK YOUR NEON</p>
+    <div class="swatches" id="swatches" role="radiogroup" aria-label="Snake color"></div>
+    <div class="row"><button class="btn ghost wide" type="button" data-close="mColor">DONE</button></div>
+  </div>
+</div>
+
+<!-- ======================= ADMIN ======================= -->
+<div id="admin" aria-hidden="true">
+  <div class="admin-panel" role="dialog" aria-label="Admin panel">
+    <div class="grip">
+      <h3>ADMIN</h3>
+      <button class="admin-close" id="adminClose" aria-label="Close admin panel"><svg width="12" height="12"><use href="#i-close"/></svg></button>
+    </div>
+    <p class="hint">PRESS ~ TO TOGGLE · DEV OVERLAY</p>
+
+    <div class="admin-sec">
+      <button class="admin-btn" id="adUnlock">🔓 Unlock all 15 levels</button>
+      <label>GOD MODE <button class="switch" id="adGod" role="switch" aria-checked="false" aria-label="God mode"></button></label>
+      <button class="admin-btn" id="adWin">⚡ Instant win level</button>
+      <button class="admin-btn" id="adScore">＋ +500 score</button>
+      <button class="admin-btn" id="adShake">📳 Test camera shake</button>
+    </div>
+
+    <div class="admin-sec">
+      <label for="adSpeed">SPEED <b id="adSpeedVal" style="color:#39ffb2">1.00×</b></label>
+      <input id="adSpeed" type="range" min="0.5" max="3" step="0.05" value="1">
+    </div>
+
+    <div class="admin-sec">
+      <button class="admin-btn danger" id="adReset">🗑 Reset current account progress</button>
+    </div>
+
+    <div class="admin-sec admin-read" id="adRead">—</div>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+/* ============================================================
+   SNAKE BYTE — single-file arcade game
+   Sections:
+     1. tiny utils + storage
+     2. Web Audio synth (no files)
+     3. content: colors, difficulty, 15 levels
+     4. async account / save layer (localStorage now, Supabase later)
+     5. level map home screen
+     6. snake engine, render loop, camera shake
+     7. input (keyboard + touch d-pad + swipe)
+     8. modals, leaderboard, toasts
+     9. admin panel
+   ============================================================ */
+(function () {
+  "use strict";
+
+  /* ---------------------------------------------------------- 1. utils */
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pad = (n) => String(n).padStart(2, "0");
+  const clock = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+
+  /** Deterministic PRNG so a level's walls are identical every visit. */
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const STORE_KEY = "snakebyte.arcade.v1";
+  function readJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function writeJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ---------------------------------------------------------- 2. audio */
+  const AudioKit = (function () {
+    let ctx = null;
+    let muted = false;
+    function ensure() {
+      if (muted) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+      }
+      if (ctx.state === "suspended") ctx.resume();
+      return ctx;
+    }
+    function tone(o) {
+      const ac = ensure();
+      if (!ac) return;
+      const t0 = ac.currentTime + (o.delay || 0);
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = o.type || "square";
+      osc.frequency.setValueAtTime(o.freq, t0);
+      if (o.to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t0 + o.dur);
+      const peak = (o.gain == null ? 0.12 : o.gain);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur);
+      osc.connect(gain).connect(ac.destination);
+      osc.start(t0);
+      osc.stop(t0 + o.dur + 0.02);
+    }
+    function noise(dur, gainValue) {
+      const ac = ensure();
+      if (!ac) return;
+      const frames = Math.floor(ac.sampleRate * dur);
+      const buffer = ac.createBuffer(1, frames, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
+      const src = ac.createBufferSource();
+      src.buffer = buffer;
+      const gain = ac.createGain();
+      gain.gain.value = gainValue == null ? 0.16 : gainValue;
+      src.connect(gain).connect(ac.destination);
+      src.start();
+    }
+    function arp(notes, step, type, gainValue) {
+      notes.forEach((f, i) =>
+        tone({ freq: f, dur: step * 1.6, type: type || "square", gain: gainValue || 0.1, delay: i * step })
+      );
+    }
+    return {
+      unlock: ensure,
+      setMuted(v) { muted = !!v; },
+      isMuted: () => muted,
+      eat() { tone({ freq: 520, to: 880, dur: 0.09, type: "square", gain: 0.1 }); },
+      gold() { arp([784, 988, 1319], 0.055, "triangle", 0.12); },
+      turn() { tone({ freq: 300, dur: 0.03, type: "square", gain: 0.035 }); },
+      dodge() { tone({ freq: 240, to: 420, dur: 0.07, type: "sawtooth", gain: 0.06 }); },
+      hit() {
+        noise(0.26, 0.2);
+        tone({ freq: 180, to: 48, dur: 0.36, type: "sawtooth", gain: 0.16 });
+      },
+      win() { arp([523, 659, 784, 1047, 1319], 0.085, "square", 0.11); },
+      lose() { arp([392, 330, 262, 175], 0.11, "sawtooth", 0.1); },
+      ui() { tone({ freq: 660, dur: 0.04, type: "square", gain: 0.05 }); },
+      star() { tone({ freq: 1200, to: 1600, dur: 0.12, type: "triangle", gain: 0.08 }); },
+    };
+  })();
+
+  /* ---------------------------------------------------------- 3. content */
+  const COLORS = [
+    { id: "neon", name: "Neon Green", hex: "#39ff88" },
+    { id: "cyber", name: "Cyber Blue", hex: "#2ee6ff" },
+    { id: "pink", name: "Hot Pink", hex: "#ff4fd8" },
+    { id: "gold", name: "Gold", hex: "#ffcf3d" },
+  ];
+
+  const DIFFICULTY = {
+    easy: { label: "EASY", speed: 1, score: 1, wallCost: 1 },
+    medium: { label: "MED", speed: 1.28, score: 1.5, wallCost: 2 },
+    hard: { label: "HARD", speed: 1.6, score: 2, wallCost: 3 },
+  };
+
+  const COLS = 24;
+  const ROWS = 18;
+  const TILE = 30;
+
+  /** 15 hand-tuned stages: target bytes, base speed (ms/tile), obstacles. */
+  const LEVELS = [
+    { n: 1, name: "FIRST BYTE", target: 8, speed: 210, walls: [[8, 4], [8, 5], [8, 6]], gold: 4, stars: [80, 160, 240] },
+    { n: 2, name: "SPARK GRID", target: 10, speed: 200, walls: [[6, 12], [7, 12], [8, 12], [14, 4], [14, 5]], gold: 4, stars: [110, 210, 320] },
+    { n: 3, name: "TWIN PILLARS", target: 11, speed: 192, walls: [[9, 6], [9, 7], [9, 8], [9, 9], [14, 8], [14, 9], [14, 10], [14, 11]], gold: 4, stars: [120, 230, 350] },
+    { n: 4, name: "PIXEL MAZE", target: 12, speed: 184, walls: [[5, 3], [6, 3], [7, 3], [16, 14], [17, 14], [18, 14], [11, 5], [12, 5]], gold: 4, stars: [130, 260, 390] },
+    { n: 5, name: "NEON PIT", target: 13, speed: 176, walls: [[11, 8], [12, 8], [13, 8], [11, 9], [13, 9], [12, 10]], gold: 4, stars: [150, 290, 430] },
+    { n: 6, name: "CROSS FIRE", target: 14, speed: 168, walls: [[4, 4], [5, 4], [6, 4], [17, 13], [18, 13], [19, 13], [12, 2], [12, 3], [12, 14], [12, 15]], gold: 4, stars: [160, 310, 460] },
+    { n: 7, name: "DOUBLE HELIX", target: 15, speed: 160, walls: [[7, 4], [8, 5], [9, 6], [10, 7], [14, 11], [15, 12], [16, 13], [17, 14]], gold: 3, stars: [170, 330, 490] },
+    { n: 8, name: "IRON GATE", target: 16, speed: 152, walls: [[8, 2], [8, 3], [8, 4], [8, 5], [8, 6], [15, 11], [15, 12], [15, 13], [15, 14], [15, 15]], gold: 3, stars: [180, 350, 520] },
+    { n: 9, name: "RING RUN", target: 17, speed: 146, walls: [[10, 6], [11, 6], [12, 6], [13, 6], [10, 11], [11, 11], [12, 11], [13, 11], [10, 7], [10, 10], [13, 7], [13, 10]], gold: 3, stars: [190, 370, 550] },
+    { n: 10, name: "HARDWIRE", target: 18, speed: 140, walls: [[6, 6], [6, 7], [6, 8], [17, 9], [17, 10], [17, 11], [11, 3], [12, 3], [11, 14], [12, 14], [9, 9], [14, 8]], gold: 3, stars: [200, 390, 580] },
+    { n: 11, name: "STATIC FENCE", target: 19, speed: 134, walls: [[4, 5], [5, 5], [6, 5], [7, 5], [16, 12], [17, 12], [18, 12], [19, 12], [12, 2], [12, 15]], gold: 3, stars: [210, 410, 610] },
+    { n: 12, name: "PULSE CAGE", target: 20, speed: 128, walls: [[8, 5], [9, 5], [10, 5], [13, 12], [14, 12], [15, 12], [8, 12], [9, 12], [10, 12], [13, 5], [14, 5], [15, 5]], gold: 3, stars: [220, 430, 640] },
+    { n: 13, name: "VOID LATTICE", target: 21, speed: 122, walls: [[7, 3], [8, 3], [15, 14], [16, 14], [11, 7], [12, 7], [11, 10], [12, 10], [6, 10], [17, 7]], gold: 2, stars: [230, 450, 670] },
+    { n: 14, name: "BLACK ICE", target: 22, speed: 116, walls: [[5, 8], [6, 8], [7, 8], [16, 9], [17, 9], [18, 9], [11, 4], [12, 4], [11, 13], [12, 13], [9, 6], [14, 11]], gold: 2, stars: [240, 470, 700] },
+    { n: 15, name: "FINAL BOSS", target: 24, speed: 110, walls: [[6, 5], [7, 5], [8, 5], [15, 12], [16, 12], [17, 12], [11, 2], [12, 2], [11, 15], [12, 15], [9, 8], [10, 8], [13, 9], [14, 9], [9, 9], [14, 8]], gold: 2, stars: [260, 500, 740] },
+  ];
+
+  const TOTAL_LEVELS = LEVELS.length;
+  /** Upper bound for any single run, mirroring the score cap in the UI. */
+  const MAX_SCORE = 9_999_999;
+  const levelAt = (n) => LEVELS[clamp(n, 1, TOTAL_LEVELS) - 1];
+
+  /* -------------------------------------------------------- 4. accounts */
+  /**
+   * Local-first account + save layer.
+   *
+   * Every function is `async` and returns plain data, so swapping the body for
+   * Supabase (or any HTTP API) later means changing this object only:
+   *
+   *   await supabase.auth.signUp({ email, password })
+   *   await supabase.from('saves').upsert({ email, data })
+   */
+  const AccountStore = (function () {
+    const INDEX_KEY = STORE_KEY + ".accounts";
+    const SAVE_PREFIX = STORE_KEY + ".save.";
+
+    function readIndex() {
+      const idx = readJSON(INDEX_KEY, { accounts: [] });
+      if (!Array.isArray(idx.accounts)) idx.accounts = [];
+      return idx;
+    }
+    function writeIndex(idx) {
+      writeJSON(INDEX_KEY, idx);
+    }
+    function normalizeEmail(email) {
+      return String(email || "").trim().toLowerCase();
+    }
+    function validEmail(email) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    }
+
+    /** SHA-256 when available, with a deterministic fallback for file:// . */
+    async function hashPassword(password, salt) {
+      const input = salt + "::" + password;
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const bytes = new TextEncoder().encode(input);
+          const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+          return Array.from(new Uint8Array(digest))
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+        }
+      } catch (e) {
+        /* fall through */
+      }
+      let h1 = 0x811c9dc5;
+      let h2 = 0x01000193;
+      for (let i = 0; i < input.length; i++) {
+        h1 ^= input.charCodeAt(i);
+        h1 = Math.imul(h1, 16777619) >>> 0;
+        h2 = (Math.imul(h2 ^ input.charCodeAt(i), 2654435761) >>> 0);
+      }
+      return h1.toString(16) + h2.toString(16);
+    }
+
+    function makeSalt() {
+      try {
+        const arr = new Uint8Array(8);
+        window.crypto.getRandomValues(arr);
+        return Array.from(arr).map((b) => b.toString(16).padStart(2, "0")).join("");
+      } catch (e) {
+        return String(Date.now()) + Math.random().toString(36).slice(2);
+      }
+    }
+
+    function blankSave() {
+      return {
+        unlocked: 1,
+        stars: {},
+        best: {},
+        topScore: 0,
+        color: "neon",
+        difficulty: "easy",
+        updatedAt: Date.now(),
+      };
+    }
+
+    async function signup(email, password) {
+      await sleep(80);
+      const id = normalizeEmail(email);
+      if (!validEmail(id)) return { ok: false, error: "Enter a valid email address." };
+      if (!password || password.length < 6)
+        return { ok: false, error: "Password needs at least 6 characters." };
+      const index = readIndex();
+      if (index.accounts.some((a) => a.email === id))
+        return { ok: false, error: "That email already has an account." };
+      const salt = makeSalt();
+      const hash = await hashPassword(password, salt);
+      index.accounts.push({ email: id, salt, hash, created: Date.now() });
+      writeIndex(index);
+      await save(id, blankSave());
+      return { ok: true, account: id };
+    }
+
+    async function login(email, password) {
+      await sleep(80);
+      const id = normalizeEmail(email);
+      const index = readIndex();
+      const record = index.accounts.find((a) => a.email === id);
+      if (!record) return { ok: false, error: "No account with that email — sign up first." };
+      const hash = await hashPassword(password, record.salt);
+      if (hash !== record.hash) return { ok: false, error: "Wrong password." };
+      return { ok: true, account: id };
+    }
+
+    /** Saves one account's progress. Cloud hook: POST this object. */
+    async function save(account, data) {
+      await sleep(20);
+      const id = account === "guest" ? "guest" : normalizeEmail(account);
+      const payload = Object.assign(blankSave(), data || {}, { updatedAt: Date.now() });
+      payload.unlocked = clamp(Math.round(Number(payload.unlocked) || 1), 1, TOTAL_LEVELS);
+      payload.topScore = clamp(Math.round(Number(payload.topScore) || 0), 0, MAX_SCORE);
+      writeJSON(SAVE_PREFIX + id, payload);
+      return { ok: true, data: payload };
+    }
+
+    /** Loads one account's progress. Cloud hook: GET the same object. */
+    async function load(account) {
+      await sleep(20);
+      const id = account === "guest" ? "guest" : normalizeEmail(account);
+      const raw = readJSON(SAVE_PREFIX + id, null);
+      if (!raw) return { ok: true, data: blankSave() };
+      const merged = Object.assign(blankSave(), raw);
+      merged.unlocked = clamp(Math.round(Number(merged.unlocked) || 1), 1, TOTAL_LEVELS);
+
+      // Hand-edited or corrupted saves are coerced into the documented shape:
+      // 0-3 integer stars and non-negative integer bests, valid levels only.
+      const cleanStars = {};
+      const cleanBest = {};
+      const rawStars = merged.stars && typeof merged.stars === "object" ? merged.stars : {};
+      const rawBest = merged.best && typeof merged.best === "object" ? merged.best : {};
+      for (let n = 1; n <= TOTAL_LEVELS; n++) {
+        const stars = Math.round(Number(rawStars[n]) || 0);
+        if (stars > 0) cleanStars[n] = clamp(stars, 0, 3);
+        const best = Math.round(Number(rawBest[n]) || 0);
+        if (best > 0) cleanBest[n] = clamp(best, 0, MAX_SCORE);
+      }
+      merged.stars = cleanStars;
+      merged.best = cleanBest;
+      merged.topScore = clamp(Math.round(Number(merged.topScore) || 0), 0, MAX_SCORE);
+      if (!COLORS.some((c) => c.id === merged.color)) merged.color = "neon";
+      if (!DIFFICULTY[merged.difficulty]) merged.difficulty = "easy";
+      return { ok: true, data: merged };
+    }
+
+    async function reset(account) {
+      await sleep(20);
+      await save(account, blankSave());
+      return { ok: true };
+    }
+
+    /** Leaderboard rows: every local account plus the guest slot. */
+    async function leaderboard() {
+      await sleep(30);
+      const index = readIndex();
+      const rows = [{ email: "guest", name: "Guest" }].concat(
+        index.accounts.map((a) => ({
+          email: a.email,
+          name: a.email.split("@")[0],
+        }))
+      );
+      const out = [];
+      for (const row of rows) {
+        const saved = await load(row.email);
+        if (saved.data.topScore > 0 || row.email !== "guest") {
+          out.push({
+            name: row.name,
+            email: row.email,
+            score: saved.data.topScore,
+            stars: totalStars(saved.data),
+            unlocked: saved.data.unlocked,
+          });
+        }
+      }
+      return out.sort((a, b) => b.score - a.score || b.stars - a.stars);
+    }
+
+    async function accounts() {
+      return readIndex().accounts.map((a) => a.email);
+    }
+
+    return { signup, login, save, load, reset, leaderboard, accounts, blankSave };
+  })();
+
+  function totalStars(save) {
+    return Object.keys(save.stars || {}).reduce(
+      (sum, key) => sum + clamp(Number(save.stars[key]) || 0, 0, 3),
+      0
+    );
+  }
+
+  /* ------------------------------------------------------ app state */
+  const state = {
+    account: "guest",
+    save: AccountStore.blankSave(),
+    level: 1,
+    running: false,
+    dirty: false,
+  };
+
+  async function persist() {
+    state.save.updatedAt = Date.now();
+    await AccountStore.save(state.account, state.save);
+    state.dirty = false;
+  }
+
+  /* -------------------------------------------------------- 5. the map */
+  const mapEl = $("#map");
+  const mapWrap = $("#mapWrap");
+  const nodes = [];
+
+  /** Winding layout: alternating left/right with a vertical rhythm. */
+  function mapLayout() {
+    const width = Math.max(300, mapWrap.clientWidth || 620);
+    const stepY = 112;
+    const height = TOTAL_LEVELS * stepY + 90;
+    mapEl.style.height = height + "px";
+    mapEl.style.maxWidth = "620px";
+    mapEl.style.margin = "0 auto";
+    mapEl.style.position = "relative";
+    const points = LEVELS.map((lv, i) => {
+      const t = i / (TOTAL_LEVELS - 1);
+      const sway = Math.sin(i * 1.13) * 0.34 + Math.sin(i * 0.47) * 0.12;
+      return {
+        x: width / 2 + sway * width * 0.78,
+        y: height - 58 - i * stepY,
+      };
+    });
+    points.forEach((p) => {
+      p.x = clamp(p.x, 56, width - 56);
+    });
+    return { points, width, height };
+  }
+
+  function pathD(points) {
+    if (!points.length) return "";
+    let d = `M ${points[0].x} ${points[0].y}`;
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const cur = points[i];
+      const midY = (prev.y + cur.y) / 2;
+      d += ` C ${prev.x} ${midY}, ${cur.x} ${midY}, ${cur.x} ${cur.y}`;
+    }
+    return d;
+  }
+
+  function buildMap() {
+    const { points, width, height } = mapLayout();
+    nodes.length = 0;
+    Array.from(mapEl.querySelectorAll(".node")).forEach((n) => n.remove());
+
+    const d = pathD(points);
+    const glow = $("#pathGlow");
+    const line = $("#pathLine");
+    glow.setAttribute("d", d);
+    line.setAttribute("d", d);
+
+    points.forEach((p, i) => {
+      const lv = LEVELS[i];
+      const stars = clamp(Number(state.save.stars[lv.n]) || 0, 0, 3);
+      const unlocked = lv.n <= state.save.unlocked;
+      const current = lv.n === state.save.unlocked;
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className =
+        "node " + (!unlocked ? "locked" : stars > 0 ? "done" : current ? "current" : "open");
+      node.style.left = p.x + "px";
+      node.style.top = p.y + "px";
+      node.dataset.level = String(lv.n);
+      node.setAttribute(
+        "aria-label",
+        !unlocked
+          ? `Level ${lv.n} locked`
+          : `Level ${lv.n}, ${lv.name}, ${stars} of 3 stars`
+      );
+      const starHtml = [0, 1, 2]
+        .map(
+          (k) =>
+            `<svg class="${k < stars ? "on" : ""}" aria-hidden="true"><use href="#i-star"/></svg>`
+        )
+        .join("");
+      node.innerHTML =
+        (unlocked
+          ? `<span class="disc">${lv.n}</span>`
+          : `<span class="disc"><svg aria-hidden="true"><use href="#i-lock"/></svg></span>`) +
+        `<span class="stars">${starHtml}</span>` +
+        `<span class="tag${unlocked ? "" : " hardline"}">${unlocked ? lv.name : "LOCKED"}</span>`;
+      node.addEventListener("click", () => {
+        AudioKit.ui();
+        if (!unlocked) {
+          toast(`Clear level ${lv.n - 1} first`, "bad");
+          return;
+        }
+        startLevel(lv.n);
+      });
+      mapEl.appendChild(node);
+      nodes.push(node);
+    });
+
+    $("#mapSub").textContent = `${state.save.unlocked - 1} OF ${TOTAL_LEVELS} CLEARED · ${totalStars(
+      state.save
+    )} ★`;
+  }
+
+  function scrollMapToCurrent() {
+    const idx = clamp(state.save.unlocked - 1, 0, TOTAL_LEVELS - 1);
+    const node = nodes[idx];
+    if (!node) return;
+    const top = node.offsetTop - mapWrap.clientHeight / 2 + 50;
+    mapWrap.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+
+  /* --------------------------------------------------------- 6. engine */
+  const canvas = $("#board");
+  const ctx = canvas.getContext("2d");
+
+  const game = {
+    level: LEVELS[0],
+    snake: [],
+    dir: { x: 1, y: 0 },
+    queue: [],
+    bytes: [],
+    gold: null,
+    collected: 0,
+    goldCount: 0,
+    score: 0,
+    baseScore: 0,
+    elapsed: 0,
+    stepMs: 180,
+    acc: 0,
+    phase: "idle", // idle | playing | paused
+    walls: new Set(),
+    particles: [],
+    shake: 0,
+    shakeMag: 0,
+    god: false,
+    speedMult: 1,
+    lastDodgeAt: 0,
+  };
+
+  const key = (x, y) => y * COLS + x;
+
+  function buildWalls(level) {
+    game.walls = new Set();
+    level.walls.forEach(([x, y]) => {
+      if (x >= 0 && x < COLS && y >= 0 && y < ROWS) game.walls.add(key(x, y));
+    });
+  }
+
+  function freeTile() {
+    for (let tries = 0; tries < 500; tries++) {
+      const x = Math.floor(rand(1, COLS - 1));
+      const y = Math.floor(rand(1, ROWS - 1));
+      if (game.walls.has(key(x, y))) continue;
+      if (game.snake.some((s) => s.x === x && s.y === y)) continue;
+      if (game.bytes.some((b) => b.x === x && b.y === y)) continue;
+      if (game.gold && game.gold.x === x && game.gold.y === y) continue;
+      return { x, y };
+    }
+    return { x: 1, y: 1 };
+  }
+
+  function spawnBytes() {
+    game.bytes = [];
+    for (let i = 0; i < 3; i++) game.bytes.push(freeTile());
+  }
+
+  function resetRun(level) {
+    game.level = level;
+    const startX = 5;
+    const startY = Math.floor(ROWS / 2);
+    game.snake = [
+      { x: startX, y: startY },
+      { x: startX - 1, y: startY },
+      { x: startX - 2, y: startY },
+      { x: startX - 3, y: startY },
+    ];
+    game.dir = { x: 1, y: 0 };
+    game.queue = [];
+    game.collected = 0;
+    game.goldCount = 0;
+    game.score = 0;
+    game.baseScore = 0;
+    game.elapsed = 0;
+    game.acc = 0;
+    game.particles = [];
+    game.shake = 0;
+    game.gold = null;
+    game.phase = "playing";
+    game.lastDodgeAt = 0;
+    buildWalls(level);
+    spawnBytes();
+    syncHud();
+  }
+
+  function difficulty() {
+    return DIFFICULTY[state.save.difficulty] || DIFFICULTY.easy;
+  }
+
+  function stepInterval() {
+    return game.level.speed / (difficulty().speed * game.speedMult);
+  }
+
+  function addShake(amount) {
+    game.shake = Math.min(26, Math.max(game.shake, amount));
+  }
+
+  function eatEffects(x, y, color, big) {
+    const count = big ? 18 : 9;
+    for (let i = 0; i < count; i++) {
+      game.particles.push({
+        x: (x + 0.5) * TILE,
+        y: (y + 0.5) * TILE,
+        vx: rand(-90, 90),
+        vy: rand(-90, 90),
+        life: rand(0.3, 0.7),
+        age: 0,
+        color,
+        size: rand(1.6, 3.6),
+      });
+    }
+  }
+
+  function turn(dirName) {
+    if (game.phase !== "playing") return;
+    const map = {
+      up: { x: 0, y: -1 },
+      down: { x: 0, y: 1 },
+      left: { x: -1, y: 0 },
+      right: { x: 1, y: 0 },
+    };
+    const next = map[dirName];
+    if (!next) return;
+    const last = game.queue.length ? game.queue[game.queue.length - 1] : game.dir;
+    if (last.x === -next.x && last.y === -next.y) return; // no instant reversal
+    if (last.x === next.x && last.y === next.y) return;
+    if (game.queue.length < 2) {
+      game.queue.push(next);
+      AudioKit.turn();
+    }
+  }
+
+  function collides(x, y) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return "wall";
+    if (game.walls.has(key(x, y))) return "wall";
+    const body = game.snake.slice(0, -1);
+    if (body.some((s) => s.x === x && s.y === y)) return "self";
+    return null;
+  }
+
+  /**
+   * A narrow dodge is a step the player only survives by turning: had the snake
+   * kept going in the direction it was travelling, it would have hit something.
+   * That earns a medium shake and a "close call" ping.
+   */
+  function checkDodge(prevHead, prevDir, turned) {
+    if (!turned) return;
+    const straightInto = collides(prevHead.x + prevDir.x, prevHead.y + prevDir.y);
+    if (!straightInto) return;
+    const now = performance.now();
+    if (now - game.lastDodgeAt < 320) return;
+    game.lastDodgeAt = now;
+    addShake(7);
+    AudioKit.dodge();
+    toast("Close call!", "good");
+  }
+
+  function step() {
+    if (game.phase !== "playing") return;
+    const prevDir = game.dir;
+    const turned = game.queue.length > 0;
+    if (turned) game.dir = game.queue.shift();
+    const head = game.snake[0];
+    let next = { x: head.x + game.dir.x, y: head.y + game.dir.y };
+
+    const aheadHit = collides(next.x, next.y);
+
+    if (aheadHit) {
+      if (game.god) {
+        // Wrap around the board instead of dying.
+        next = {
+          x: (next.x + COLS) % COLS,
+          y: (next.y + ROWS) % ROWS,
+        };
+        if (game.walls.has(key(next.x, next.y)) || collides(next.x, next.y) === "self") {
+          return; // nothing safe ahead: hold position this tick
+        }
+      } else {
+        endRun(aheadHit);
+        return;
+      }
+    } else {
+      checkDodge(head, prevDir, turned);
+    }
+
+    game.snake.unshift(next);
+
+    const byteIndex = game.bytes.findIndex((b) => b.x === next.x && b.y === next.y);
+    const goldHit = game.gold && game.gold.x === next.x && game.gold.y === next.y;
+
+    if (goldHit) {
+      game.gold = null;
+      game.goldCount += 1;
+      game.collected += 1;
+      const points = Math.round(30 * difficulty().score);
+      game.score += points;
+      game.baseScore += 30;
+      addShake(5); // light shake for a golden bonus byte
+      AudioKit.gold();
+      eatEffects(next.x, next.y, "#ffd23f", true);
+    } else if (byteIndex >= 0) {
+      game.bytes.splice(byteIndex, 1);
+      game.collected += 1;
+      const points = Math.round(10 * difficulty().score);
+      game.score += points;
+      game.baseScore += 10;
+      addShake(1.6);
+      AudioKit.eat();
+      eatEffects(next.x, next.y, "#b8ff2b", false);
+      // Every `gold` bytes a golden bonus byte appears.
+      if (game.collected % game.level.gold === 0 && game.collected < game.level.target)
+        game.gold = freeTile();
+    } else {
+      game.snake.pop();
+    }
+
+    if (game.bytes.length < 3) game.bytes.push(freeTile());
+
+    if (game.collected >= game.level.target) {
+      winRun();
+      return;
+    }
+    syncHud();
+  }
+
+  function winRun() {
+    game.phase = "won";
+    state.running = false;
+    addShake(6);
+    AudioKit.win();
+    finishLevel(true);
+  }
+
+  function endRun(kind) {
+    game.phase = "lost";
+    state.running = false;
+    addShake(22); // heavy, dramatic shake on a crash
+    AudioKit.hit();
+    AudioKit.lose();
+    finishLevel(false, kind);
+  }
+
+  function starsFor() {
+    const lv = game.level;
+    const raw = game.baseScore;
+    let stars = 0;
+    if (raw >= lv.stars[0]) stars = 1;
+    if (raw >= lv.stars[1]) stars = 2;
+    if (raw >= lv.stars[2]) stars = 3;
+    return stars;
+  }
+
+  /* ------------------------------------------------------ 7. rendering */
+  function drawBoard() {
+    const w = canvas.width;
+    const h = canvas.height;
+    const shake = game.shake;
+    const now = performance.now() / 1000;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // background grid
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, "#070b18");
+    bg.addColorStop(0.5, "#0a1024");
+    bg.addColorStop(1, "#060912");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    /* ---- CAMERA SHAKE -------------------------------------------------
+       A decaying, time-based jolt: the world is drawn inside a translated
+       transform that is removed again with restore(). */
+    ctx.save();
+    if (shake > 0.05) {
+      const mag = shake;
+      const ox = (Math.random() * 2 - 1) * mag;
+      const oy = (Math.random() * 2 - 1) * mag;
+      ctx.translate(ox, oy);
+      ctx.rotate(((Math.random() * 2 - 1) * mag) / 900);
+    }
+
+    // grid (drawn inside the shake transform so it moves with the world)
+    const overscan = 40;
+    ctx.strokeStyle = "rgba(0,240,255,.07)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= COLS; x++) {
+      ctx.moveTo(x * TILE + 0.5, -overscan);
+      ctx.lineTo(x * TILE + 0.5, ROWS * TILE + overscan);
+    }
+    for (let y = 0; y <= ROWS; y++) {
+      ctx.moveTo(-overscan, y * TILE + 0.5);
+      ctx.lineTo(COLS * TILE + overscan, y * TILE + 0.5);
+    }
+    ctx.stroke();
+
+    // obstacles
+    game.walls.forEach((k) => {
+      const x = k % COLS;
+      const y = Math.floor(k / COLS);
+      const px = x * TILE;
+      const py = y * TILE;
+      ctx.fillStyle = "#141d36";
+      ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
+      ctx.strokeStyle = "rgba(0,240,255,.45)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 2.5, py + 2.5, TILE - 5, TILE - 5);
+      ctx.fillStyle = "rgba(0,240,255,.12)";
+      ctx.fillRect(px + 6, py + 6, TILE - 12, 3);
+    });
+
+    // bytes
+    game.bytes.forEach((b) => {
+      const cx = (b.x + 0.5) * TILE;
+      const cy = (b.y + 0.5) * TILE;
+      const pulse = 1 + Math.sin(now * 5 + b.x) * 0.08;
+      ctx.save();
+      ctx.shadowColor = "#b8ff2b";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#b8ff2b";
+      ctx.beginPath();
+      ctx.arc(cx, cy, TILE * 0.26 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      ctx.beginPath();
+      ctx.arc(cx - 3, cy - 3.5, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // golden bonus byte
+    if (game.gold) {
+      const cx = (game.gold.x + 0.5) * TILE;
+      const cy = (game.gold.y + 0.5) * TILE;
+      const spin = now * 2.4;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(spin);
+      ctx.shadowColor = "#ffd23f";
+      ctx.shadowBlur = 26;
+      ctx.fillStyle = "#ffd23f";
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+        const a2 = a + Math.PI / 5;
+        ctx.lineTo(Math.cos(a) * TILE * 0.42, Math.sin(a) * TILE * 0.42);
+        ctx.lineTo(Math.cos(a2) * TILE * 0.19, Math.sin(a2) * TILE * 0.19);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // snake
+    const color = COLORS.find((c) => c.id === state.save.color) || COLORS[0];
+    const bodyGrad = ctx.createLinearGradient(0, 0, COLS * TILE, ROWS * TILE);
+    bodyGrad.addColorStop(0, color.hex);
+    bodyGrad.addColorStop(1, shade(color.hex, -0.32));
+    game.snake.forEach((seg, i) => {
+      const px = seg.x * TILE;
+      const py = seg.y * TILE;
+      const inset = i === 0 ? 1.5 : 2.2;
+      ctx.save();
+      if (i === 0) {
+        ctx.shadowColor = color.hex;
+        ctx.shadowBlur = 18;
+      }
+      ctx.fillStyle = i === 0 ? color.hex : bodyGrad;
+      roundRect(px + inset, py + inset, TILE - inset * 2, TILE - inset * 2, i === 0 ? 8 : 6);
+      ctx.fill();
+      ctx.restore();
+      if (i === 0) {
+        // eyes follow travel direction
+        const d = game.dir;
+        const cx = px + TILE / 2;
+        const cy = py + TILE / 2;
+        const ex = d.x * 4.6;
+        const ey = d.y * 4.6;
+        const px1 = cx + ex + (d.x === 0 ? -4.4 : 0);
+        const py1 = cy + ey + (d.y === 0 ? -4.4 : 0);
+        const px2 = cx + ex + (d.x === 0 ? 4.4 : 0);
+        const py2 = cy + ey + (d.y === 0 ? 4.4 : 0);
+        ctx.fillStyle = "#08110a";
+        ctx.beginPath();
+        ctx.arc(px1, py1, 2.6, 0, Math.PI * 2);
+        ctx.arc(px2, py2, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.85)";
+        ctx.beginPath();
+        ctx.arc(px1 - 0.7, py1 - 0.9, 1, 0, Math.PI * 2);
+        ctx.arc(px2 - 0.7, py2 - 0.9, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    // particles
+    game.particles.forEach((p) => {
+      ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.restore(); /* end camera shake */
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function shade(hex, amount) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255;
+    let g = (n >> 8) & 255;
+    let b = n & 255;
+    const f = (v) => clamp(Math.round(v + 255 * amount), 0, 255);
+    r = f(r);
+    g = f(g);
+    b = f(b);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  /* --------------------------------------------------------- main loop */
+  let lastFrame = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    // shake decays with time, so the jolt always settles smoothly
+    if (game.shake > 0) {
+      game.shake = Math.max(0, game.shake - dt * game.shake * 6.5 - dt * 6);
+    }
+
+    if (game.phase === "playing") {
+      game.elapsed += dt;
+      game.acc += dt * 1000;
+      const interval = stepInterval();
+      let guard = 0;
+      while (game.acc >= interval && game.phase === "playing" && guard++ < 5) {
+        game.acc -= interval;
+        step();
+      }
+      syncHud();
+    }
+
+    game.particles.forEach((p) => {
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 120 * dt;
+    });
+    game.particles = game.particles.filter((p) => p.age < p.life);
+
+    drawBoard();
+    requestAnimationFrame(loop);
+  }
+
+  function syncHud() {
+    $("#hudScore").textContent = String(game.score);
+    $("#hudBytes").textContent = `${game.collected}/${game.level.target}`;
+    $("#hudTime").textContent = clock(game.elapsed);
+    const projected = starsFor();
+    $("#hudStars").textContent = projected ? "★".repeat(projected) : "☆";
+    $("#goalBar").style.width =
+      clamp((game.collected / game.level.target) * 100, 0, 100) + "%";
+  }
+
+  /* ------------------------------------------------------ level flow */
+  function startLevel(n) {
+    const lv = levelAt(n);
+    state.level = n;
+    state.running = true;
+    $("#home").classList.add("hidden");
+    $("#game").classList.remove("hidden");
+    $("#gameTitle").textContent = `LEVEL ${lv.n} · ${lv.name}`;
+    $("#gameDiffChip").textContent = difficulty().label;
+    hideOverlay("mResult");
+    hideOverlay("mOver");
+    hideOverlay("mPause");
+    fitCanvas();
+    resetRun(lv);
+    AudioKit.unlock();
+    canvas.focus && canvas.focus();
+  }
+
+  function backToMap() {
+    state.running = false;
+    game.phase = "idle";
+    $("#game").classList.add("hidden");
+    $("#home").classList.remove("hidden");
+    buildMap();
+    scrollMapToCurrent();
+    renderAuthState();
+  }
+
+  function finishLevel(won, kind) {
+    const lv = game.level;
+    const stars = won ? Math.max(1, starsFor()) : 0;
+    const previousStars = Number(state.save.stars[lv.n]) || 0;
+
+    if (won && stars > previousStars) state.save.stars[lv.n] = stars;
+    if (won && lv.n === state.save.unlocked && state.save.unlocked < TOTAL_LEVELS)
+      state.save.unlocked = lv.n + 1;
+    const best = Math.max(Number(state.save.best[lv.n]) || 0, game.score);
+    state.save.best[lv.n] = best;
+    state.save.topScore = Math.max(Number(state.save.topScore) || 0, game.score);
+    persist();
+
+    if (won) {
+      $("#resTitle").innerHTML = `LEVEL <em>CLEAR</em>`;
+      $("#resSub").textContent = `${lv.name} · ${difficulty().label}`;
+      $("#resScore").innerHTML = `${game.score}<small>SCORE</small>`;
+      $("#resStars").innerHTML = [0, 1, 2]
+        .map((k) => `<svg class="${k < stars ? "on" : ""}"><use href="#i-star"/></svg>`)
+        .join("");
+      $("#resBytes").textContent = `${game.collected} / ${lv.target}`;
+      $("#resBest").textContent = String(best);
+      $("#resGold").textContent = String(game.goldCount);
+      const nextBtn = $("#resNext");
+      nextBtn.disabled = lv.n >= TOTAL_LEVELS;
+      nextBtn.textContent = lv.n >= TOTAL_LEVELS ? "ALL CLEAR!" : "NEXT LEVEL";
+      showOverlay("mResult");
+      if (stars > previousStars) AudioKit.star();
+    } else {
+      $("#overTitle").innerHTML = "GAME <em>OVER</em>";
+      $("#overSub").textContent =
+        kind === "wall" ? "YOU HIT A WALL" : "THE SNAKE BIT ITSELF";
+      $("#overScore").innerHTML = `${game.score}<small>SCORE</small>`;
+      $("#overBytes").textContent = `${game.collected} / ${lv.target}`;
+      $("#overTarget").textContent = String(lv.target);
+      showOverlay("mOver");
+    }
+    renderAuthState();
+  }
+
+  /* ---------------------------------------------------------- 8. input */
+  const KEYMAP = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    w: "up", a: "left", s: "down", d: "right",
+    W: "up", A: "left", S: "down", D: "right",
+  };
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === "`" || e.key === "~") {
+      e.preventDefault();
+      toggleAdmin();
+      return;
+    }
+    if (e.key === "Escape") {
+      if ($("#admin").classList.contains("on")) return toggleAdmin();
+      if (game.phase === "playing") pauseGame();
+    }
+    if (e.key === "p" || e.key === "P") {
+      if (game.phase === "playing") pauseGame();
+      else if (game.phase === "paused") resumeGame();
+      return;
+    }
+    const dir = KEYMAP[e.key];
+    if (dir) {
+      e.preventDefault();
+      AudioKit.unlock();
+      turn(dir);
+    }
+  });
+
+  $$("#touchpad button[data-dir]").forEach((btn) => {
+    const fire = (ev) => {
+      ev.preventDefault();
+      AudioKit.unlock();
+      turn(btn.dataset.dir);
+    };
+    btn.addEventListener("touchstart", fire, { passive: false });
+    btn.addEventListener("mousedown", fire);
+  });
+
+  // swipe on the canvas for phones
+  (function swipe() {
+    let start = null;
+    canvas.addEventListener("touchstart", (e) => {
+      const t = e.changedTouches[0];
+      start = { x: t.clientX, y: t.clientY };
+    }, { passive: true });
+    canvas.addEventListener("touchend", (e) => {
+      if (!start) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) < 24 && Math.abs(dy) < 24) return;
+      turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
+    }, { passive: true });
+  })();
+
+  function pauseGame() {
+    if (game.phase !== "playing") return;
+    game.phase = "paused";
+    showOverlay("mPause");
+  }
+  function resumeGame() {
+    if (game.phase !== "paused") return;
+    game.phase = "playing";
+    lastFrame = performance.now();
+    hideOverlay("mPause");
+  }
+
+  /* --------------------------------------------------------- 9. modals */
+  function showOverlay(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove("hidden");
+  }
+  function hideOverlay(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add("hidden");
+  }
+  $$("[data-close]").forEach((btn) =>
+    btn.addEventListener("click", () => hideOverlay(btn.dataset.close))
+  );
+  $$(".overlay").forEach((ov) => {
+    ov.addEventListener("mousedown", (e) => {
+      if (e.target === ov && ov.id !== "mResult" && ov.id !== "mOver") ov.classList.add("hidden");
+    });
+  });
+
+  function toast(message, kind) {
+    const host = $("#toasts");
+    const el = document.createElement("div");
+    el.className = "toast " + (kind || "");
+    el.textContent = message;
+    host.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity .25s";
+      setTimeout(() => el.remove(), 260);
+    }, 1900);
+  }
+
+  /* ---- color picker */
+  function renderSwatches() {
+    const host = $("#swatches");
+    host.innerHTML = "";
+    COLORS.forEach((c) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "swatch" + (state.save.color === c.id ? " on" : "");
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", state.save.color === c.id ? "true" : "false");
+      btn.setAttribute("aria-label", c.name);
+      btn.innerHTML = `<i style="background:${c.hex};box-shadow:0 0 14px ${c.hex}"></i><span>${c.name}</span>`;
+      btn.addEventListener("click", () => {
+        state.save.color = c.id;
+        AudioKit.ui();
+        persist();
+        syncColorChip();
+        renderSwatches();
+      });
+      host.appendChild(btn);
+    });
+  }
+  function syncColorChip() {
+    const c = COLORS.find((x) => x.id === state.save.color) || COLORS[0];
+    $("#colorDot").style.background = c.hex;
+    $("#colorDot").style.boxShadow = `0 0 8px ${c.hex}`;
+    $("#colorName").textContent = c.name.split(" ")[0].toUpperCase();
+  }
+
+  /* ---- difficulty */
+  function syncDifficulty() {
+    $$("#difficulty button").forEach((btn) => {
+      const on = btn.dataset.diff === state.save.difficulty;
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $("#gameDiffChip").textContent = difficulty().label;
+  }
+  $$("#difficulty button").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.save.difficulty = btn.dataset.diff;
+      syncDifficulty();
+      AudioKit.ui();
+      persist();
+    })
+  );
+
+  /* ---- auth modal */
+  let authMode = "login";
+  function setAuthMode(mode) {
+    authMode = mode;
+    $("#authGo").textContent = mode === "login" ? "LOG IN" : "CREATE ACCOUNT";
+    $("#authSwap").textContent = mode === "login" ? "SIGN UP" : "LOG IN INSTEAD";
+    $("#authSub").textContent =
+      mode === "login"
+        ? "LOG IN TO RESTORE YOUR LEVELS AND STARS"
+        : "CREATE AN ACCOUNT — SAVED LOCALLY ON THIS DEVICE";
+    $("#authPass").setAttribute(
+      "autocomplete",
+      mode === "login" ? "current-password" : "new-password"
+    );
+  }
+  function authNotice(message, ok) {
+    const el = $("#authNotice");
+    el.textContent = message || "";
+    el.className = "notice" + (ok ? " ok" : "");
+  }
+  function openAuth() {
+    const signedIn = state.account !== "guest";
+    $("#authForm").classList.toggle("hidden", signedIn);
+    $("#authSigned").classList.toggle("hidden", !signedIn);
+    if (signedIn) {
+      $("#authWho").textContent = state.account;
+      $("#acctLevels").textContent = `${state.save.unlocked - 1} / ${TOTAL_LEVELS}`;
+      $("#acctStars").textContent = `${totalStars(state.save)} / ${TOTAL_LEVELS * 3}`;
+      $("#acctBest").textContent = String(state.save.topScore || 0);
+    } else {
+      setAuthMode(authMode);
+      authNotice("");
+    }
+    showOverlay("mAuth");
+  }
+  function renderAuthState() {
+    $("#authLbl").textContent = state.account === "guest" ? "LOG IN" : state.account.split("@")[0].toUpperCase().slice(0, 9);
+  }
+  async function applyAccount(account) {
+    state.account = account;
+    const loaded = await AccountStore.load(account);
+    state.save = loaded.data;
+    syncColorChip();
+    syncDifficulty();
+    buildMap();
+    scrollMapToCurrent();
+    renderAuthState();
+    if (game.phase !== "idle" && state.running) startLevel(state.level);
+  }
+
+  $("#btnAuth").addEventListener("click", () => {
+    AudioKit.ui();
+    openAuth();
+  });
+  $("#authClose").addEventListener("click", () => hideOverlay("mAuth"));
+  $("#authSwap").addEventListener("click", () => {
+    setAuthMode(authMode === "login" ? "signup" : "login");
+    authNotice("");
+  });
+  $("#authGuest").addEventListener("click", async () => {
+    await applyAccount("guest");
+    hideOverlay("mAuth");
+    toast("Playing as guest — progress saved locally", "good");
+  });
+  $("#authOut").addEventListener("click", async () => {
+    await applyAccount("guest");
+    hideOverlay("mAuth");
+    toast("Logged out — back to guest save");
+  });
+  $("#authSync").addEventListener("click", async () => {
+    await persist();
+    toast("Progress synced", "good");
+    openAuth();
+  });
+  $("#authForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("#authEmail").value;
+    const password = $("#authPass").value;
+    const result =
+      authMode === "login"
+        ? await AccountStore.login(email, password)
+        : await AccountStore.signup(email, password);
+    if (!result.ok) {
+      authNotice(result.error);
+      AudioKit.dodge();
+      return;
+    }
+    const pending = state.save; // keep guest progress when signing up fresh
+    await applyAccount(result.account);
+    if (authMode === "signup") {
+      // carry over any guest progress made before signing up
+      state.save.unlocked = Math.max(state.save.unlocked, pending.unlocked);
+      state.save.color = pending.color;
+      state.save.difficulty = pending.difficulty;
+      state.save.topScore = Math.max(state.save.topScore, pending.topScore || 0);
+      Object.keys(pending.stars || {}).forEach((k) => {
+        state.save.stars[k] = Math.max(Number(state.save.stars[k]) || 0, pending.stars[k]);
+      });
+      await persist();
+      buildMap();
+    }
+    hideOverlay("mAuth");
+    toast(authMode === "signup" ? "Account created — progress saved" : "Welcome back!", "good");
+    AudioKit.win();
+  });
+
+  /* ---- leaderboard */
+  async function openLeaderboard() {
+    const rows = await AccountStore.leaderboard();
+    const body = $("#lbBody");
+    if (!rows.length) {
+      body.innerHTML = `<p class="sub" style="margin:10px 0">No runs yet — clear a level to get on the board.</p>`;
+      showOverlay("mLeaders");
+      return;
+    }
+    body.innerHTML = rows
+      .map(
+        (row, i) =>
+          `<div class="lb-row ${row.email === state.account ? "me" : ""}">
+             <span class="rk">${i + 1}</span>
+             <span class="nm">${escapeHtml(row.name)}${row.email === state.account ? " (you)" : ""}</span>
+             <span class="lv">L${row.unlocked} · ${row.stars}★</span>
+             <span class="sc">${row.score}</span>
+           </div>`
+      )
+      .join("");
+    showOverlay("mLeaders");
+  }
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (ch) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])
+    );
+  }
+  $("#btnLeaders").addEventListener("click", () => {
+    AudioKit.ui();
+    openLeaderboard();
+  });
+
+  /* ---- color modal */
+  $("#colorPick").addEventListener("click", () => {
+    AudioKit.ui();
+    renderSwatches();
+    showOverlay("mColor");
+  });
+
+  /* ---- pause / quit / result buttons */
+  $("#btnPause").addEventListener("click", () => {
+    if (game.phase === "playing") pauseGame();
+    else if (game.phase === "paused") resumeGame();
+  });
+  $("#pauseResume").addEventListener("click", resumeGame);
+  $("#pauseQuit").addEventListener("click", backToMap);
+  $("#btnQuit").addEventListener("click", backToMap);
+  $("#resNext").addEventListener("click", () => {
+    const next = clamp(game.level.n + 1, 1, TOTAL_LEVELS);
+    if (game.level.n >= TOTAL_LEVELS) backToMap();
+    else startLevel(next);
+  });
+  $("#resRetry").addEventListener("click", () => startLevel(game.level.n));
+  $("#resMap").addEventListener("click", backToMap);
+  $("#overRetry").addEventListener("click", () => startLevel(game.level.n));
+  $("#overMap").addEventListener("click", backToMap);
+
+  /* ------------------------------------------------------ 10. admin */
+  let adminOpen = false;
+  let gearClicks = 0;
+  let gearTimer = null;
+
+  function toggleAdmin(force) {
+    adminOpen = force == null ? !adminOpen : force;
+    const el = $("#admin");
+    el.classList.toggle("on", adminOpen);
+    el.setAttribute("aria-hidden", adminOpen ? "false" : "true");
+    if (adminOpen) {
+      AudioKit.ui();
+      syncAdmin();
+    }
+  }
+  function syncAdmin() {
+    $("#adGod").setAttribute("aria-checked", game.god ? "true" : "false");
+    $("#adSpeed").value = String(game.speedMult);
+    $("#adSpeedVal").textContent = game.speedMult.toFixed(2) + "×";
+    $("#adRead").textContent =
+      `account: ${state.account} · level ${state.level}/${TOTAL_LEVELS} · ` +
+      `unlocked ${state.save.unlocked} · stars ${totalStars(state.save)} · ` +
+      `score ${game.score} · phase ${game.phase}`;
+  }
+
+  $("#btnGear").addEventListener("click", () => {
+    AudioKit.ui();
+    $("#btnGear").classList.add("spin");
+    setTimeout(() => $("#btnGear").classList.remove("spin"), 320);
+    gearClicks += 1;
+    clearTimeout(gearTimer);
+    gearTimer = setTimeout(() => (gearClicks = 0), 1400);
+    if (gearClicks >= 5) {
+      gearClicks = 0;
+      toggleAdmin(true);
+    } else if (gearClicks >= 2) {
+      toast(`${5 - gearClicks} more…`);
+    }
+  });
+  $("#adminClose").addEventListener("click", () => toggleAdmin(false));
+
+  $("#adUnlock").addEventListener("click", () => {
+    state.save.unlocked = TOTAL_LEVELS;
+    persist();
+    buildMap();
+    syncAdmin();
+    toast("All 15 levels unlocked", "good");
+    AudioKit.win();
+  });
+  $("#adGod").addEventListener("click", () => {
+    game.god = !game.god;
+    syncAdmin();
+    toast("God mode " + (game.god ? "on" : "off"), game.god ? "good" : "");
+    AudioKit.ui();
+  });
+  $("#adWin").addEventListener("click", () => {
+    if (game.phase !== "playing") {
+      toast("Start a level first", "bad");
+      return;
+    }
+    game.collected = game.level.target;
+    game.baseScore = game.level.stars[2];
+    game.score = Math.round(game.level.stars[2] * difficulty().score);
+    winRun();
+    syncAdmin();
+  });
+  $("#adScore").addEventListener("click", () => {
+    game.score += 500;
+    game.baseScore += 500;
+    syncHud();
+    syncAdmin();
+    toast("+500 score", "good");
+    AudioKit.gold();
+  });
+  $("#adShake").addEventListener("click", () => {
+    addShake(22);
+    AudioKit.hit();
+    toast("Shake test", "good");
+  });
+  $("#adReset").addEventListener("click", async () => {
+    await AccountStore.reset(state.account);
+    if (game.phase !== "idle") backToMap();
+    const loaded = await AccountStore.load(state.account);
+    state.save = loaded.data;
+    syncColorChip();
+    syncDifficulty();
+    buildMap();
+    renderAuthState();
+    syncAdmin();
+    toast("Progress reset for " + state.account, "bad");
+  });
+  $("#adSpeed").addEventListener("input", (e) => {
+    game.speedMult = clamp(parseFloat(e.target.value) || 1, 0.5, 3);
+    $("#adSpeedVal").textContent = game.speedMult.toFixed(2) + "×";
+  });
+
+  /* ---------------------------------------------------------- boot */
+  function fitCanvas() {
+    const shell = canvas.parentElement;
+    const maxW = Math.min((shell && shell.clientWidth) || 560, 560);
+    const ratio = ROWS / COLS;
+    canvas.style.width = "100%";
+    canvas.style.height = `${Math.round(maxW * ratio)}px`;
+  }
+
+  buildMap();
+  syncColorChip();
+  syncDifficulty();
+  renderAuthState();
+  fitCanvas();
+  window.addEventListener("resize", () => {
+    buildMap();
+    fitCanvas();
+  });
+
+  AccountStore.load("guest").then((loaded) => {
+    state.save = loaded.data;
+    syncColorChip();
+    syncDifficulty();
+    buildMap();
+    scrollMapToCurrent();
+    renderAuthState();
+  });
+
+  requestAnimationFrame(loop);
+
+  // pause the run when the tab is hidden so nobody dies off-screen
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && game.phase === "playing") pauseGame();
+  });
+
+  // expose a tiny debug handle for console tinkering
+  window.SnakeByte = { state, game, startLevel, toggleAdmin, AccountStore };
+})();
+
+</script>
+</body>
+</html>
