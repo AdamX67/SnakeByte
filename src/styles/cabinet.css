@@ -397,6 +397,9 @@ button:disabled:focus {
 }
 
 .screen-bezel {
+  /* The gesture surface is the screen; a pan starting on the bezel must not
+     scroll the page either, since the two are only a few pixels apart. */
+  touch-action: none;
   border: 5px solid #101114;
   border-radius: 3px;
   box-shadow:
@@ -418,10 +421,15 @@ button:disabled:focus {
   container-type: inline-size;
   background: #0a0e20;
   outline: none !important;
+  /* A drag here always means "steer". Without this the browser claims it as a
+     pan first, which is what made the board slide while playing on a phone. */
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
+/* Kept for the no-selection guarantee; `touch-action` now lives on .game-screen
+   for every phase so the start screen behaves the same way. */
 .game-screen.phase-playing {
-  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }

@@ -1695,3 +1695,45 @@
   font-size: 9px;
   letter-spacing: 0.04em;
 }
+
+/* ------------------------------------------------- settings sub-tabs */
+
+/* Four short screens instead of one long column. Sized for a thumb: the whole
+   strip fits one row on a 320px-wide phone. */
+.settings-subtabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border: 1px solid #2a2d31;
+  border-radius: 4px;
+  background: #101216;
+}
+
+.settings-subtab {
+  padding: 7px 2px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #8f957f;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.settings-subtab.active {
+  background: #1e2a1a;
+  color: var(--lime);
+  box-shadow: inset 0 0 0 1px #3d5232;
+}
+
+.settings-hint {
+  margin: 10px 0 0;
+  color: #8f957f;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  line-height: 1.5;
+}

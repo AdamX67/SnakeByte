@@ -1106,6 +1106,41 @@ test.describe("touch cabinet", () => {
     deviceScaleFactor: 2,
   });
 
+  test("a swipe on the start screen starts the run instead of scrolling the page", async ({
+    page,
+  }) => {
+    // Reported bug: swiping to play moved the page, so the board slid away.
+    // The gesture must start the run and the page must not move at all.
+    const bounds = (await page.locator(".game-screen").boundingBox())!;
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const client = await page.context().newCDPSession(page);
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (const dy of [20, 45, 70, 95]) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y - dy }],
+      });
+    }
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+
+    // The run starts from the swipe alone.
+    await expect(page.locator(".game-screen")).toHaveClass(/phase-playing/);
+
+    // And the page did not move under the finger.
+    await expect
+      .poll(async () => page.evaluate(() => window.scrollY))
+      .toBe(scrollBefore);
+  });
+
   test("real touch swipes steer the snake", async ({ page }) => {
     await page.getByRole("button", { name: "Start game", exact: true }).tap();
     await expect(page.getByTestId("score")).toHaveText("00010");
@@ -1254,6 +1289,24 @@ test.describe("touch cabinet", () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.getByRole("button", { name: "How to play" }).tap();
     await expect(page.getByRole("dialog")).toBeInViewport();
+  });
+
+  test("each Settings section fits a phone without hunting or scrolling", async ({
+    page,
+  }) => {
+    // The complaint was that Settings was one long column that had to be
+    // scrolled. Every section must now be short enough to take in at a glance.
+    await page.getByTestId("menu-tab-settings").click();
+
+    const LIMIT = 420; // roughly two-thirds of a 667px-tall phone
+    for (const id of ["play", "audio", "account"]) {
+      await page.getByTestId(`settings-subtab-${id}`).tap();
+      const panel = await page.locator("#menu-panel-settings").boundingBox();
+      expect(panel, `${id}: panel rendered`).not.toBeNull();
+      expect(panel!.height, `${id}: section is short enough`).toBeLessThan(LIMIT);
+      // No horizontal squeeze either: the sub-tab strip is one row.
+      await expect(page.getByTestId("settings-subtabs")).toBeInViewport();
+    }
   });
 
   /**
@@ -1954,4 +2007,34 @@ test("a signed-out visitor is never shown admin controls", async ({ page }) => {
   // Nothing about the admin surface leaks into the document as inert markup.
   await expect(page.locator('[data-testid^="admin-field-"]')).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("Save rules for everyone");
+});
+
+test("Settings is split into short sections instead of one long column", async ({
+  page,
+}) => {
+  await page.getByTestId("menu-tab-settings").click();
+  await expect(page.getByTestId("menu-panel-settings")).toBeVisible();
+
+  // Four short screens, no giant scroll.
+  const tabs = page.getByTestId("settings-subtabs").getByRole("tab");
+  await expect(tabs).toHaveCount(3); // Play, Audio & look, Account (no admin)
+  await expect(page.getByTestId("settings-subtab-play")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  // Play shows difficulty and the reset; it does not show the account form.
+  await expect(page.getByTestId("reset-progress")).toBeVisible();
+  await expect(page.getByTestId("account-form")).toHaveCount(0);
+
+  // Account shows the sign-in form and not the difficulty list.
+  await page.getByTestId("settings-subtab-account").click();
+  await expect(page.getByTestId("account-form")).toBeVisible();
+  await expect(page.getByTestId("reset-progress")).toHaveCount(0);
+  await expect(page.getByTestId("nightmare-card")).toBeVisible();
+
+  // Audio & look carries the sound and theme switches.
+  await page.getByTestId("settings-subtab-audio").click();
+  await expect(page.getByTestId("account-form")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Game rules/ })).toBeVisible();
 });

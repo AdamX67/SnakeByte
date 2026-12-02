@@ -55,6 +55,19 @@ export type MenuHandlers = {
 
 type TabDef = { id: PanelTab; icon: "flag" | "coin" | "palette" | "sliders" };
 
+/**
+ * Settings is four short screens instead of one long column. Difficulty, sound
+ * and looks, the account, and the admin panel have nothing to do with each
+ * other, so stacking them forced a lot of scrolling on a phone.
+ */
+type SettingsSection = "play" | "audio" | "account" | "admin";
+const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+  "play",
+  "audio",
+  "account",
+  "admin",
+];
+
 const TABS: readonly TabDef[] = [
   { id: "levels", icon: "flag" },
   { id: "shop", icon: "coin" },
@@ -186,6 +199,11 @@ export function SidePanel({
   const level = levelState(progress.xp);
   const activeSkin = resolveSkin(progress.equippedSkin);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("play");
+  // The Admin section only exists for an admin; fall back if it is not one.
+  const section: SettingsSection =
+    settingsSection === "admin" && !isAdmin ? "play" : settingsSection;
 
   const tabLabels: Record<PanelTab, string> = {
     levels: t.menu.tabs.levels,
@@ -1042,6 +1060,30 @@ export function SidePanel({
           className="menu-panel"
           data-testid="menu-panel-settings"
         >
+          <div
+            className="settings-subtabs"
+            role="tablist"
+            aria-label="Settings sections"
+            data-testid="settings-subtabs"
+          >
+            {SETTINGS_SECTIONS.filter(
+              (id) => id !== "admin" || isAdmin,
+            ).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={section === id}
+                className={`settings-subtab ${section === id ? "active" : ""}`}
+                data-testid={`settings-subtab-${id}`}
+                onClick={() => setSettingsSection(id)}
+              >
+                {t.menu.settingsSections[id]}
+              </button>
+            ))}
+          </div>
+
+          {section === "play" && (
           <section className="difficulty-section" aria-labelledby="difficulty-title">
             <div className="section-heading">
               <Icon name="sliders" size={17} />
@@ -1049,7 +1091,9 @@ export function SidePanel({
             </div>
             <ModeList modes={modes} mode={mode} onMode={handlers.onMode} />
           </section>
+          )}
 
+          {section === "audio" && (
           <section className="settings-section" aria-labelledby="settings-title">
             <div className="section-heading">
               <Icon name="sliders" size={17} />
@@ -1113,11 +1157,18 @@ export function SidePanel({
                 </button>
               </div>
             </div>
-            {isAdmin && (
+          </section>
+          )}
+
+          {section === "admin" && (
+            <section
+              className="settings-section"
+              aria-label={t.menu.settingsSections.admin}
+            >
               <button
                 type="button"
                 className="settings-toggle"
-                style={{ marginTop: "10px", width: "100%", justifyContent: "center" }}
+                style={{ width: "100%", justifyContent: "center" }}
                 data-testid="admin-toggle"
                 aria-pressed={showAdmin}
                 onClick={handlers.onToggleAdmin}
@@ -1125,8 +1176,16 @@ export function SidePanel({
                 <Icon name="lock" size={12} />
                 {showAdmin ? "Hide admin panel" : "Open admin panel"}
               </button>
-            )}
-            {isAdmin && showAdmin && adminSlot}
+              {showAdmin && adminSlot}
+              <p className="settings-hint">
+                Rules, god mode, and chat moderation. Changes are checked by the
+                server, not this screen.
+              </p>
+            </section>
+          )}
+
+          {section === "account" && (
+          <section className="settings-section" aria-label="Account">
             <AccountPanel
               email={accountEmail}
               status={accountStatus}
@@ -1166,7 +1225,9 @@ export function SidePanel({
               </p>
             </div>
           </section>
+          )}
 
+          {section === "play" && (
           <section className="danger-section" aria-labelledby="danger-title">
             <div className="section-heading">
               <Icon name="restart" size={16} />
@@ -1180,6 +1241,7 @@ export function SidePanel({
               onReset={handlers.onResetProgress}
             />
           </section>
+          )}
         </div>
       )}
     </aside>

@@ -1497,19 +1497,31 @@ export default function App() {
       return null;
     };
     const turnFromDelta = (dx: number, dy: number) => {
-      game.turn(
+      const direction = (
         Math.abs(dx) > Math.abs(dy)
           ? dx > 0
             ? "right"
             : "left"
           : dy > 0
             ? "down"
-            : "up",
-      );
+            : "up"
+      ) as Direction;
+      // A swipe on the start screen starts the run, exactly like an arrow key.
+      if (game.phase === "ready") steer(direction);
+      else game.turn(direction);
     };
 
+    /**
+     * A drag on the play surface is a steering gesture, at every phase.
+     *
+     * This used to apply only while `playing`, which meant the very first
+     * gesture on a phone — the one that starts the run — was left to the
+     * browser. The page scrolled instead, so the board slid out from under the
+     * player's finger. The surface now claims touch input from `ready` onward.
+     */
     const onTouchStart = (event: TouchEvent) => {
-      if (game.phase !== "playing" || isButton(event.target)) return;
+      if (isButton(event.target)) return;
+      if (game.phase !== "playing" && game.phase !== "ready") return;
       if (touchGesture.current) return;
       const touch = event.changedTouches.item(0);
       if (!touch) return;
@@ -1524,12 +1536,15 @@ export default function App() {
     };
     const onTouchMove = (event: TouchEvent) => {
       const gesture = touchGesture.current;
-      if (!gesture || game.phase !== "playing") return;
+      if (!gesture) return;
       const touch =
         findTouch(event.touches, gesture.id) ??
         findTouch(event.changedTouches, gesture.id);
       if (!touch) return;
+      // Every move is consumed, including the sub-threshold ones, so the page
+      // cannot start scrolling between the first and second turn.
       event.preventDefault();
+      if (game.phase !== "playing" && game.phase !== "ready") return;
       const dx = touch.clientX - gesture.x;
       const dy = touch.clientY - gesture.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
@@ -1564,7 +1579,7 @@ export default function App() {
       element.removeEventListener("touchend", onTouchEnd, true);
       element.removeEventListener("touchcancel", onTouchEnd, true);
     };
-  }, [game, focusScreen]);
+  }, [game, focusScreen, steer]);
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     // Touch input is handled by the native non-passive listener above.

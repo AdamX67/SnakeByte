@@ -499,6 +499,13 @@ export type Translations = {
     achievementReward: (coins: number) => string;
     settingsTitle: string;
     settingsAudio: string;
+    /** Sub-tab labels for the split Settings screen. */
+    settingsSections: {
+      play: string;
+      audio: string;
+      account: string;
+      admin: string;
+    };
     settingsLook: string;
     settingsLanguage: string;
     settingsNightmare: string;
@@ -1087,6 +1094,7 @@ const en: Translations = {
     achievementReward: (coins) => `+${coins} coins`,
     settingsTitle: "Settings",
     settingsAudio: "Audio",
+    settingsSections: { play: "Play", audio: "Audio & look", account: "Account", admin: "Admin" },
     settingsLook: "Look",
     settingsLanguage: "Language",
     settingsNightmare: "Nightmare Mode",
@@ -1695,6 +1703,7 @@ const zhTW: Translations = {
     achievementReward: (coins) => `+${coins} 金幣`,
     settingsTitle: "設定",
     settingsAudio: "音效",
+    settingsSections: { play: "遊玩", audio: "音效與外觀", account: "帳號", admin: "管理" },
     settingsLook: "外觀",
     settingsLanguage: "語言",
     settingsNightmare: "夢魘模式",
@@ -2303,6 +2312,7 @@ const ja: Translations = {
     achievementReward: (coins) => `+${coins} コイン`,
     settingsTitle: "設定",
     settingsAudio: "サウンド",
+    settingsSections: { play: "プレイ", audio: "音と見た目", account: "アカウント", admin: "管理" },
     settingsLook: "見た目",
     settingsLanguage: "言語",
     settingsNightmare: "ナイトメアモード",
@@ -2911,6 +2921,7 @@ const ko: Translations = {
     achievementReward: (coins) => `+${coins} 코인`,
     settingsTitle: "설정",
     settingsAudio: "오디오",
+    settingsSections: { play: "플레이", audio: "소리와 화면", account: "계정", admin: "관리" },
     settingsLook: "모양",
     settingsLanguage: "언어",
     settingsNightmare: "나이트메어 모드",
@@ -3521,6 +3532,7 @@ const es: Translations = {
     achievementReward: (coins) => `+${coins} monedas`,
     settingsTitle: "Ajustes",
     settingsAudio: "Audio",
+    settingsSections: { play: "Jugar", audio: "Audio y vista", account: "Cuenta", admin: "Admin" },
     settingsLook: "Aspecto",
     settingsLanguage: "Idioma",
     settingsNightmare: "Modo pesadilla",
@@ -4131,6 +4143,7 @@ const fr: Translations = {
     achievementReward: (coins) => `+${coins} pièces`,
     settingsTitle: "Réglages",
     settingsAudio: "Audio",
+    settingsSections: { play: "Jouer", audio: "Son et look", account: "Compte", admin: "Admin" },
     settingsLook: "Apparence",
     settingsLanguage: "Langue",
     settingsNightmare: "Mode cauchemar",
@@ -4741,6 +4754,7 @@ const de: Translations = {
     achievementReward: (coins) => `+${coins} Münzen`,
     settingsTitle: "Einstellungen",
     settingsAudio: "Audio",
+    settingsSections: { play: "Spielen", audio: "Ton & Look", account: "Konto", admin: "Admin" },
     settingsLook: "Aussehen",
     settingsLanguage: "Sprache",
     settingsNightmare: "Albtraum-Modus",
@@ -5351,6 +5365,7 @@ const pt: Translations = {
     achievementReward: (coins) => `+${coins} moedas`,
     settingsTitle: "Ajustes",
     settingsAudio: "Áudio",
+    settingsSections: { play: "Jogar", audio: "Áudio e visual", account: "Conta", admin: "Admin" },
     settingsLook: "Visual",
     settingsLanguage: "Idioma",
     settingsNightmare: "Modo pesadelo",

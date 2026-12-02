@@ -98,3 +98,25 @@ test("the admin panel cannot push Settings off-screen", () => {
   assert.match(body, /overscroll-behavior:\s*contain/,
     "scrolling the panel does not scroll the page behind it");
 });
+
+test("the play surface refuses browser panning, including the start screen", () => {
+  // The reported bug: swiping to play scrolled the page, so the board slid out
+  // from under the finger. Two things must hold, in the stylesheet and in the
+  // gesture handler, or the browser claims the drag first:
+  //
+  //   1. `.game-screen` disables touch panning in every phase, not only while
+  //      `playing` (the first swipe happens on the start screen);
+  //   2. the touch handlers do not return early outside `playing`.
+  const screen = /^\.game-screen\s*\{([^}]*)\}/m.exec(css);
+  assert.ok(screen, ".game-screen rule is present");
+  assert.match(screen[1], /touch-action:\s*none/,
+    "the play surface must not be pannable");
+  assert.match(screen[1], /overscroll-behavior:\s*none/,
+    "no scroll chaining out of the play surface");
+
+  const app = readFileSync("src/App.tsx", "utf8");
+  const start = /const onTouchStart = \(event: TouchEvent\) => \{([\s\S]*?)\n    \};/.exec(app);
+  assert.ok(start, "touch start handler is present");
+  assert.match(start[1], /game\.phase !== "ready"/,
+    "the start screen must claim the gesture too, not let the page scroll");
+});
