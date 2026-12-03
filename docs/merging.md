@@ -92,5 +92,3 @@ gh api repos/AdamX67/SnakeByte/issues/<n>/timeline \
 ```
 
 The last command prints nothing for every PR up to #26.
-
-<!-- auto-merge probe: safe to delete -->
