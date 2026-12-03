@@ -31,6 +31,25 @@ import {
 } from "./game/i18n";
 import type { CustomBackground } from "./game/customBackground";
 import {
+  evaluateChallenge,
+  levelChallenge,
+  settleLevel,
+  type LevelChallenge,
+} from "./game/challenges";
+import {
+  appleRadiusFor,
+  charmEffect,
+  extraClockMs,
+  revivesFor,
+  speedRampFor,
+} from "./game/accessories";
+import {
+  ChallengeHud,
+  ChallengeResultCard,
+} from "./components/ChallengeHud";
+import { LeaderboardPanel } from "./components/LeaderboardPanel";
+import { buildEntry, publishEntry } from "./game/leaderboard";
+import {
   CUSTOM_BACKGROUND_ID,
   prepareCustomBackground,
 } from "./game/customBackground";
@@ -136,7 +155,10 @@ import type { ChatRoom } from "./components/ChatPanel";
 import {
   NIGHTMARE_UNLOCK_TAPS,
   applyLoadout,
+  applyLevelResult,
   applyRun,
+  equipAccessory,
+  equipCharm,
   defaultProgress,
   equipAura,
   equipBackground,
@@ -163,6 +185,7 @@ type Dialog =
   | { type: "help" }
   | { type: "mode"; mode: Mode }
   | { type: "scores" }
+  | { type: "world" }
   | { type: "rules" }
   | null;
 
@@ -230,6 +253,8 @@ export default function App() {
   const [chatShare, setChatShare] = useState<ShareTarget>(null);
   const [progress, setProgress] = useState(readProgress);
   const [account, setAccount] = useState<Account | null>(null);
+  /** Mirrors `account` so effects can read it without re-subscribing. */
+  const accountRef = useRef<Account | null>(null);
   const [accountStatus, setAccountStatus] = useState<AccountStatus>("signed-out");
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const progressRef = useRef(progress);
@@ -245,6 +270,18 @@ export default function App() {
   const [backgroundChoice, setBackgroundChoice] =
     useState<BackgroundChoice>(readBackgroundChoice);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  /**
+   * The level being played, or null for free play. A level is an ordinary run
+   * with a clock and a target bolted on, so there is one engine, not two.
+   */
+  const [activeLevel, setActiveLevel] = useState<LevelChallenge | null>(null);
+  /** Bumped when a score is published, so an open board reloads. */
+  const [boardRefreshKey, setBoardRefreshKey] = useState(0);
+  const [levelResult, setLevelResult] = useState<{
+    won: boolean;
+    coins: number;
+    level: LevelChallenge;
+  } | null>(null);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("play");
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
   // A refusal must not look like a success: the same banner carries both.
@@ -802,6 +839,54 @@ export default function App() {
     },
     [audio, game, focusScreen],
   );
+
+  /**
+   * Starts a level: same engine, plus a clock and the equipped charm's effects.
+   *
+   * The charm is read from `progressRef` rather than the level so a charm bought
+   * after a level was opened still applies — the slot is the player's, not the
+   * level's.
+   */
+  const playLevel = useCallback(
+    (level: LevelChallenge) => {
+      const progress = progressRef.current;
+      const effect = charmEffect(progress.equippedCharm);
+      const rules = applyLoadout(
+        rulesRef.current,
+        progress.equippedPowerUps,
+      );
+      // The ramp is a rule value, so the charm has to bend it before it reaches
+      // the engine; everything else is passed to the engine directly.
+      rules.speedRampPercent = speedRampFor(
+        rules.speedRampPercent,
+        effect,
+      );
+      game.setRules(rules);
+      game.setMode(level.mode);
+      game.setChallenge({
+        clockMs: level.seconds * 1000 + extraClockMs(level.seconds * 1000, effect),
+        appleCredits: effect === "applesCount" ? 2 : 1,
+        appleRadius: appleRadiusFor(effect),
+        revives: revivesFor(effect),
+      });
+      setActiveLevel(level);
+      setLevelResult(null);
+      audio.unlock();
+      setSavedRank(null);
+      game.start(level.mode);
+      focusScreen();
+    },
+    [audio, focusScreen, game],
+  );
+
+  const leaveLevel = useCallback(() => {
+    setActiveLevel(null);
+    setLevelResult(null);
+    game.clearChallenge();
+    game.setRules(applyLoadout(rulesRef.current, progressRef.current.equippedPowerUps));
+    game.setMode((readMode() as Mode) ?? game.mode);
+    game.ready();
+  }, [game]);
 
   const togglePause = useCallback(() => {
     audio.unlock();
@@ -1404,6 +1489,96 @@ export default function App() {
     finishRunProgressRef.current = finishRunProgress;
   }, [finishRunProgress]);
 
+  useEffect(() => {
+    accountRef.current = account;
+  }, [account]);
+
+  /**
+   * Publishes this device's best to the shared board after a finished run.
+   *
+   * Deliberately fire-and-forget and never on a timer: a score only changes when
+   * a run ends, and the upsert is a no-op when nothing improved, so the common
+   * case costs one small request. A failure is silent — not being on the board
+   * must never interrupt play or show an error mid-run.
+   */
+  useEffect(() => {
+    if (view.phase !== "over" && view.phase !== "won") return;
+    const current = accountRef.current;
+    if (!current) return;
+    let cancelled = false;
+    void (async () => {
+      const sb = await getAccountClient();
+      if (!sb || cancelled) return;
+      const entry = buildEntry(
+        progressRef.current,
+        { progress: progressRef.current, scores, v: 1 },
+        chatNick || current.email.split("@")[0],
+      );
+      const result = await publishEntry(sb, entry);
+      if (result.ok && !cancelled) {
+        setBoardRefreshKey((key) => key + 1);
+        showMenuNotice(t.menu.boardPublished);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // One publish per finished run: `view.phase` is the trigger, and
+    // `latestId` changes exactly once per recorded run.
+  }, [view.phase, latestId, scores, chatNick, showMenuNotice, t]);
+
+  /**
+   * Settles a finished level, once.
+   *
+   * The guard is `activeLevel` plus the phase: an effect runs on every render
+   * where the run is over, so without a latch this would pay out repeatedly.
+   * `applyLevelResult` is itself idempotent for the *rate* (a second settle only
+   * pays a replay), but the coins would still be added twice, so the latch is
+   * the thing that actually protects the economy.
+   */
+  const settledLevelRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!activeLevel) return;
+    const finished = view.phase === "over" || view.phase === "won";
+    if (!finished) return;
+    if (settledLevelRef.current === activeLevel.id) return;
+    settledLevelRef.current = activeLevel.id;
+
+    /*
+     * `alive` is true only on a genuine win. The engine reports "over" for both
+     * a crash and the clock running out, and neither should count as a clear —
+     * for the survival kind in particular, dying at 99% must not pass.
+     */
+    const result = evaluateChallenge(activeLevel, {
+      apples: game.challengeApples,
+      survivedMs: game.snapshot().survivedMs,
+      alive: view.phase === "won",
+    }, game.challengeUsedMs);
+    const won = result.won;
+    const outcome = settleLevel(
+      activeLevel,
+      won,
+      progressRef.current.clearedLevels.includes(activeLevel.id),
+    );
+    const applied = applyLevelResult(progressRef.current, activeLevel, won);
+    commitProgress(() => applied.next);
+    setLevelResult({ won, coins: outcome.coins, level: activeLevel });
+    if (won) {
+      audio.fanfare();
+      showMenuNotice(t.menu.levelReward(outcome.coins));
+    } else {
+      showMenuNotice(t.menu.challengeLost, "warn");
+    }
+  }, [
+    activeLevel,
+    audio,
+    commitProgress,
+    game,
+    showMenuNotice,
+    t,
+    view.phase,
+  ]);
+
   /* ------------------------------------------------------ secret nightmare */
 
   const registerBuildTap = useCallback(() => {
@@ -1771,6 +1946,11 @@ export default function App() {
     onEquipSkin: equipSkinAndColor,
     onEquipBackground: equipPresetBackground,
     onEquipCustomBackground: equipCustomBackground,
+    onPlayLevel: playLevel,
+    onEquipAccessory: (id) =>
+      commitProgress((current) => equipAccessory(current, id)),
+    onEquipCharm: (id) =>
+      commitProgress((current) => equipCharm(current, id)),
     onUploadBackground: (file: File) => void uploadBackground(file),
     onRemoveCustomBackground: removeCustomBackground,
     onTogglePowerUp: togglePower,
@@ -2184,7 +2364,32 @@ export default function App() {
                       </div>
                     </div>
                   ) : (
-                    <GameCanvas
+                    <>
+                      {activeLevel && (
+                        <ChallengeHud
+                          level={activeLevel}
+                          apples={game.challengeApples}
+                          survivedMs={view.survivedMs}
+                          clockLeftMs={view.clockLeftMs}
+                          revives={view.revives}
+                          charmName={
+                            progress.equippedCharm === "none"
+                              ? null
+                              : (t.menu.charmNames[progress.equippedCharm] ?? null)
+                          }
+                          onQuit={leaveLevel}
+                          t={{
+                            applesObjective: t.menu.applesObjective,
+                            surviveObjective: t.menu.surviveObjective,
+                            challengeApples: t.menu.challengeApples,
+                            challengeSurvive: t.menu.challengeSurvive,
+                            clockLabel: t.menu.clockLabel,
+                            levelReward: t.menu.levelReward,
+                            quitLevel: t.menu.quitLevel,
+                          }}
+                        />
+                      )}
+                      <GameCanvas
                       game={game}
                       phase={view.phase}
                       snakeColor={snakeColor}
@@ -2201,7 +2406,34 @@ export default function App() {
                           ? customBackground
                           : null
                       }
-                      aura={progress.equippedAura}
+                        aura={progress.equippedAura}
+                        accessory={progress.equippedAccessory}
+                      />
+                    </>
+                  )}
+                  {activeLevel && levelResult && (
+                    <ChallengeResultCard
+                      won={levelResult.won}
+                      coins={levelResult.coins}
+                      level={levelResult.level}
+                      nextLevel={
+                        levelChallenge(levelResult.level.id + 1) ?? null
+                      }
+                      onRetry={() => playLevel(levelResult.level)}
+                      onNext={() => {
+                        const next = levelChallenge(levelResult.level.id + 1);
+                        if (next) playLevel(next);
+                      }}
+                      onBack={leaveLevel}
+                      t={{
+                        challengeWon: t.menu.challengeWon,
+                        challengeLost: t.menu.challengeLost,
+                        challengeRetry: t.menu.challengeRetry,
+                        challengeNext: t.menu.challengeNext,
+                        mapTitle: t.menu.mapTitle,
+                        levelReward: t.menu.levelReward,
+                        replayReward: t.menu.replayReward,
+                      }}
                     />
                   )}
                   <div className="screen-scanlines" aria-hidden="true" />
@@ -2507,6 +2739,16 @@ export default function App() {
               <Icon name="trophy" size={14} />
               {t.controls.localLeaderboard}
             </button>
+            <button
+              type="button"
+              className="touch-ready solo-note board-shortcut world-board-shortcut"
+              onClick={() => openDialog({ type: "world" })}
+              aria-label={t.menu.boardOpen}
+              data-testid="open-world-board"
+            >
+              <Icon name="globe" size={14} />
+              {t.menu.boardOpen}
+            </button>
           </section>
         </main>
 
@@ -2618,7 +2860,7 @@ export default function App() {
           <div className="dialog-kicker">
             <Icon
               name={
-                dialog?.type === "scores"
+                dialog?.type === "scores" || dialog?.type === "world"
                   ? "trophy"
                   : dialog?.type === "rules"
                     ? "sliders"
@@ -2626,7 +2868,7 @@ export default function App() {
               }
               size={15}
             />
-            {dialog?.type === "scores"
+            {dialog?.type === "scores" || dialog?.type === "world"
               ? t.dialogs.kickerScores
               : dialog?.type === "rules"
                 ? t.dialogs.kickerRules
@@ -2709,6 +2951,31 @@ export default function App() {
               onChange={changeRule}
               onPreset={applyRules}
               onClose={dismissDialog}
+            />
+          ) : dialog?.type === "world" ? (
+            <LeaderboardPanel
+              canPublish={account !== null}
+              onOpenAccount={openAccountSettings}
+              refreshKey={boardRefreshKey}
+              t={{
+                title: t.menu.boardTitle,
+                subtitle: t.menu.boardSubtitle,
+                loading: t.menu.boardLoading,
+                empty: t.menu.boardEmpty,
+                error: t.menu.boardError,
+                retry: t.menu.boardRetry,
+                refresh: t.menu.boardRefresh,
+                signInToPublish: t.menu.boardSignIn,
+                signInCta: t.menu.boardSignInCta,
+                you: t.menu.boardYou,
+                rankHeader: t.menu.boardRank,
+                playerHeader: t.menu.boardPlayer,
+                scoreHeader: t.menu.boardScore,
+                levelsHeader: t.menu.boardLevels,
+                scoreCell: t.menu.boardScoreCell,
+                levelCell: t.menu.boardLevelCell,
+                clearedCell: t.menu.boardClearedCell,
+              }}
             />
           ) : dialog?.type === "scores" ? (
             <LocalLeaderboardDialog

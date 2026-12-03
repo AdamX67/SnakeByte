@@ -2267,3 +2267,102 @@ test("a picture is refused with a reason the player can act on", async ({
   );
   await expect(page.getByTestId("closet-bg-custom")).toHaveCount(0);
 });
+
+test("the level map opens levels in order and replays a cleared one", async ({
+  page,
+}) => {
+  await page.getByTestId("menu-tab-levels").click();
+  const map = page.getByTestId("level-map");
+  await expect(map).toBeVisible();
+
+  // Level 1 is open, level 2 is not, and the rest are locked.
+  await expect(page.getByTestId("level-node-1")).toBeEnabled();
+  await expect(page.getByTestId("level-node-2")).toBeDisabled();
+  await expect(page.getByTestId("level-node-1")).toHaveAttribute(
+    "data-open",
+    "true",
+  );
+
+  // Starting it puts a clock on screen and a quit control beside it.
+  await page.getByTestId("level-node-1").click();
+  await expect(page.getByTestId("challenge-hud")).toBeVisible();
+  await expect(page.getByTestId("challenge-clock")).toContainText(/\d+s left/);
+  await expect(page.getByTestId("challenge-meter")).toBeVisible();
+
+  // Quitting returns to free play without leaving the HUD behind.
+  await page.getByTestId("challenge-quit").click();
+  await expect(page.getByTestId("challenge-hud")).toHaveCount(0);
+});
+
+test("charms are sold and equipped in one slot", async ({ page }) => {
+  // Give the player coins so the buy path is reachable.
+  await page.addInitScript(() => {
+    const key = "bitarcade.snakebyte.v1.progress";
+    const raw = window.localStorage.getItem(key);
+    const record = raw ? JSON.parse(raw) : {};
+    record.coins = 20000;
+    window.localStorage.setItem(key, JSON.stringify(record));
+  });
+  await page.reload();
+  await page.getByTestId("menu-tab-shop").click();
+
+  await expect(page.getByTestId("shop-charms")).toBeVisible();
+  await expect(page.getByTestId("shop-accessories")).toBeVisible();
+
+  const buy = page.getByTestId("shop-buy-charm-steadyHand");
+  await expect(buy).toHaveAttribute("aria-disabled", "false");
+  await buy.click();
+
+  const equip = page.getByTestId("shop-equip-charm-steadyHand");
+  await expect(equip).toBeVisible();
+  await equip.click();
+  await expect(page.getByTestId("shop-charm-steadyHand")).toHaveClass(
+    /equipped/,
+  );
+
+  // Exactly one charm can be worn: equipping another replaces it.
+  await page.getByTestId("shop-buy-charm-slowStart").click();
+  await page.getByTestId("shop-equip-charm-slowStart").click();
+  await expect(page.getByTestId("shop-charm-steadyHand")).not.toHaveClass(
+    /equipped/,
+  );
+  await expect(page.getByTestId("shop-charm-slowStart")).toHaveClass(/equipped/);
+});
+
+test("the shared leaderboard opens without any extra software", async ({
+  page,
+}) => {
+  // The board reads a Postgres table through the same client as accounts, so
+  // stubbing the REST endpoint is enough to prove the whole path.
+  await page.route("**/rest/v1/snakebyte_leaderboard**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          user_id: "11111111-1111-1111-1111-111111111111",
+          display_name: "adam",
+          best_score: 4200,
+          best_level: 12,
+          levels_cleared: 9,
+        },
+        {
+          user_id: "22222222-2222-2222-2222-222222222222",
+          display_name: "ryan",
+          best_score: 3100,
+          best_level: 9,
+          levels_cleared: 6,
+        },
+      ]),
+    }),
+  );
+
+  await page.getByTestId("open-world-board").click();
+  const board = page.getByTestId("leaderboard");
+  await expect(board).toBeVisible();
+  await expect(page.getByTestId("leaderboard-row")).toHaveCount(2);
+  // Ranked by score, highest first.
+  await expect(page.getByTestId("leaderboard-row").first()).toContainText("adam");
+  // Signed out: the board is readable, and publishing is offered as a sign-in.
+  await expect(page.getByTestId("leaderboard-signin")).toBeVisible();
+});

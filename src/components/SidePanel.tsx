@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, LevelBars } from "./Icon";
+import { LevelMap } from "./LevelMap";
 import { MODES, type Mode, type Phase } from "../game/engine";
 import { useI18n } from "../game/i18n";
 import { formatScore, type HighScore } from "../game/storage";
@@ -19,6 +20,13 @@ import {
   CUSTOM_BACKGROUND_ACCEPT,
   type CustomBackground,
 } from "../game/customBackground";
+import type { LevelChallenge } from "../game/challenges";
+import {
+  ACCESSORIES,
+  CHARMS,
+  type AccessoryId,
+  type CharmId,
+} from "../game/accessories";
 import { AccountPanel, type AccountStatus } from "./AccountPanel";
 import {
   ACHIEVEMENTS,
@@ -48,12 +56,23 @@ export type MenuHandlers = {
   onEquipBackground: (id: BackgroundId) => void;
   /** Equip the player's own uploaded picture. */
   onEquipCustomBackground: () => void;
+  /** Starts a timed level from the map. */
+  onPlayLevel: (level: LevelChallenge) => void;
+  onEquipAccessory: (id: AccessoryId) => void;
+  onEquipCharm: (id: CharmId) => void;
   onUploadBackground: (file: File) => void;
   onRemoveCustomBackground: () => void;
   onTogglePowerUp: (id: PowerUpId) => void;
   onEquipAura: (id: AuraId) => void;
   onBuy: (
-    kind: "skin" | "background" | "powerUp" | "aura" | "customColor",
+    kind:
+      | "skin"
+      | "background"
+      | "powerUp"
+      | "aura"
+      | "customColor"
+      | "accessory"
+      | "charm",
     id: string,
   ) => void;
   onOpenScores: () => void;
@@ -306,6 +325,23 @@ export function SidePanel({
           className="menu-panel"
           data-testid="menu-panel-levels"
         >
+          <LevelMap
+            cleared={progress.clearedLevels ?? []}
+            onPlay={handlers.onPlayLevel}
+            t={{
+              mapTitle: t.menu.mapTitle,
+              mapAria: t.menu.mapAria,
+              mapCleared: t.menu.mapCleared,
+              levelNode: t.menu.levelNode,
+              levelLocked: t.menu.levelLocked,
+              playLevel: t.menu.playLevel,
+              replayLevel: t.menu.replayLevel,
+              applesObjective: t.menu.applesObjective,
+              surviveObjective: t.menu.surviveObjective,
+              secondsLabel: t.menu.secondsLabel,
+            }}
+          />
+
           <section className="level-section" aria-labelledby="level-title">
             <div className="section-heading">
               <Icon name="flag" size={17} />
@@ -704,6 +740,122 @@ export function SidePanel({
                       >
                         <Icon name="coin" size={9} />
                         {bg.price}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            <h3 className="shop-group-title">{t.menu.shopAccessories}</h3>
+            <ul className="shop-list shop-grid" data-testid="shop-accessories">
+              {ACCESSORIES.filter((item) => !item.starter).map((item) => {
+                const owned = progress.ownedAccessories.includes(item.id);
+                const equipped = progress.equippedAccessory === item.id;
+                const affordable = progress.coins >= item.price;
+                return (
+                  <li
+                    key={item.id}
+                    className={`shop-tile ${owned ? "owned" : ""} ${equipped ? "equipped" : ""}`}
+                    data-testid={`shop-accessory-${item.id}`}
+                  >
+                    <span
+                      className="accessory-preview"
+                      aria-hidden="true"
+                      style={{
+                        background: item.color,
+                        boxShadow: `inset 0 0 0 1px #00000055`,
+                      }}
+                    />
+                    <strong>
+                      {t.menu.accessoryNames[item.id] ?? item.id}
+                    </strong>
+                    {owned ? (
+                      equipped ? (
+                        <span className="shop-owned">{t.menu.equipped}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="shop-equip"
+                          data-testid={`shop-equip-accessory-${item.id}`}
+                          onClick={() =>
+                            handlers.onEquipAccessory(item.id as AccessoryId)
+                          }
+                        >
+                          {t.menu.equipAction}
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        className={`shop-buy ${affordable ? "" : "too-poor"}`}
+                        aria-label={t.menu.buyAria(
+                          t.menu.accessoryNames[item.id] ?? item.id,
+                          item.price,
+                        )}
+                        data-testid={`shop-buy-accessory-${item.id}`}
+                        aria-disabled={!affordable}
+                        onClick={() =>
+                          handlers.onBuy("accessory", item.id)
+                        }
+                      >
+                        <Icon name="coin" size={9} />
+                        {item.price}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            <h3 className="shop-group-title">{t.menu.shopCharms}</h3>
+            <p className="shop-group-note">{t.menu.charmSlot}</p>
+            <ul className="shop-list" data-testid="shop-charms">
+              {CHARMS.filter((item) => !item.starter).map((item) => {
+                const owned = progress.ownedCharms.includes(item.id);
+                const equipped = progress.equippedCharm === item.id;
+                const affordable = progress.coins >= item.price;
+                return (
+                  <li
+                    key={item.id}
+                    className={`charm-row ${owned ? "owned" : ""} ${equipped ? "equipped" : ""}`}
+                    data-testid={`shop-charm-${item.id}`}
+                  >
+                    <div className="charm-text">
+                      <strong>{t.menu.charmNames[item.id] ?? item.id}</strong>
+                      <span>
+                        {t.menu.charmEffectNames[item.effect] ?? item.effect}
+                      </span>
+                    </div>
+                    {owned ? (
+                      equipped ? (
+                        <span className="shop-owned">{t.menu.equipped}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="shop-equip"
+                          data-testid={`shop-equip-charm-${item.id}`}
+                          onClick={() =>
+                            handlers.onEquipCharm(item.id as CharmId)
+                          }
+                        >
+                          {t.menu.equipAction}
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        className={`shop-buy ${affordable ? "" : "too-poor"}`}
+                        aria-label={t.menu.buyAria(
+                          t.menu.charmNames[item.id] ?? item.id,
+                          item.price,
+                        )}
+                        data-testid={`shop-buy-charm-${item.id}`}
+                        aria-disabled={!affordable}
+                        onClick={() => handlers.onBuy("charm", item.id)}
+                      >
+                        <Icon name="coin" size={9} />
+                        {item.price}
                       </button>
                     )}
                   </li>
