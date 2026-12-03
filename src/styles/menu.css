@@ -1940,3 +1940,61 @@
 .menu-notice.warn .icon {
   color: #e8836a;
 }
+
+/* --------------------------------------------------- header account button */
+
+/*
+ * Signing in used to be four taps deep in Settings. It now sits in the header
+ * beside the sound and rules buttons, because it is the one control a new
+ * player needs before anything else makes sense.
+ */
+.account-button {
+  gap: 8px;
+  align-items: center;
+  display: inline-flex;
+}
+
+.account-button .icon {
+  color: #a0a3a5;
+}
+
+.account-button-label {
+  max-width: 11ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+/* Signed in: a quiet, permanent "this is you" marker rather than a call to
+   action, so it does not compete with the sound and rules buttons. */
+.account-button.account-signed-in {
+  padding: 7px 11px;
+  border: 1px solid #3d5232;
+  border-radius: 4px;
+  background: #1a2117;
+  color: #d6e8c4;
+}
+
+.account-button.account-signed-in .icon {
+  color: var(--lime);
+}
+
+.account-button.account-signed-in:hover {
+  border-color: #5c7a4a;
+  color: #fff;
+}
+
+/* On a phone the label is dropped: the header is already tight, and the icon
+   plus accessible name still identify the control. */
+@media (max-width: 620px) {
+  .account-button-label {
+    display: none;
+  }
+
+  .account-button.account-signed-in {
+    padding: 7px 9px;
+  }
+}
