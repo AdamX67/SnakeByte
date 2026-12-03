@@ -48,6 +48,7 @@ import {
   ChallengeResultCard,
 } from "./components/ChallengeHud";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
+import { displayClass, type DisplaySize } from "./game/display";
 import { buildEntry, publishEntry } from "./game/leaderboard";
 import {
   CUSTOM_BACKGROUND_ID,
@@ -71,6 +72,8 @@ import {
   readPanelTab,
   readCustomBackground,
   readBackgroundChoice,
+  readDisplaySize,
+  saveDisplaySize,
   saveCustomBackground,
   saveBackgroundChoice,
   type BackgroundChoice,
@@ -270,6 +273,8 @@ export default function App() {
   const [backgroundChoice, setBackgroundChoice] =
     useState<BackgroundChoice>(readBackgroundChoice);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  /** Display preference, device-local like the picture. */
+  const [displaySize, setDisplaySize] = useState<DisplaySize>(readDisplaySize);
   /**
    * The level being played, or null for free play. A level is an ordinary run
    * with a clock and a target bolted on, so there is one engine, not two.
@@ -1947,6 +1952,10 @@ export default function App() {
     onEquipBackground: equipPresetBackground,
     onEquipCustomBackground: equipCustomBackground,
     onPlayLevel: playLevel,
+    onDisplaySize: (size) => {
+      setDisplaySize(size);
+      saveDisplaySize(size);
+    },
     onEquipAccessory: (id) =>
       commitProgress((current) => equipAccessory(current, id)),
     onEquipCharm: (id) =>
@@ -1995,7 +2004,8 @@ export default function App() {
   return (
     <I18nProvider language={language} onLanguageChange={changeLanguage}>
       <div
-        className="app"
+        className={`app ${displayClass(displaySize)}`}
+        data-display-size={displaySize}
         onPointerDown={(event) => {
           if (dialog) return;
           const target = event.target instanceof Element ? event.target : null;
@@ -2656,6 +2666,7 @@ export default function App() {
               customBackground={customBackground}
               customBackgroundActive={backgroundChoice === CUSTOM_BACKGROUND_ID}
               uploadNotice={uploadNotice}
+              displaySize={displaySize}
               onTab={changeTab}
               progress={progress}
               mode={view.mode}

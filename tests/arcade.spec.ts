@@ -2366,3 +2366,52 @@ test("the shared leaderboard opens without any extra software", async ({
   // Signed out: the board is readable, and publishing is offered as a sign-in.
   await expect(page.getByTestId("leaderboard-signin")).toBeVisible();
 });
+
+test("the screen size setting actually resizes the board", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId("menu-tab-settings").click();
+  await expect(page.getByTestId("display-sizes")).toBeVisible();
+
+  const boardWidth = () =>
+    page.locator(".game-screen").evaluate((el) => el.getBoundingClientRect().width);
+
+  const compact = await boardWidth();
+  await page.getByTestId("display-size-wide").click();
+  await expect(page.getByTestId("display-size-wide")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  const wide = await boardWidth();
+  expect(wide).toBeGreaterThan(compact);
+
+  // Full hides the side panel and grows the board further.
+  await page.getByTestId("display-size-full").click();
+  await expect(page.locator(".side-panel")).toBeHidden();
+  const full = await boardWidth();
+  expect(full).toBeGreaterThan(compact);
+
+  // The choice survives a reload — it is a preference, not a session value.
+  await page.reload();
+  await expect(page.locator(".app")).toHaveAttribute("data-display-size", "full");
+
+  // And it can be put back.
+  await page.getByTestId("menu-tab-settings").click();
+  await page.getByTestId("display-size-compact").click();
+  await expect(page.locator(".app")).toHaveAttribute(
+    "data-display-size",
+    "compact",
+  );
+});
+
+test("the board never exceeds the window at any size", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId("menu-tab-settings").click();
+  for (const size of ["compact", "wide", "full"] as const) {
+    await page.getByTestId(`display-size-${size}`).click();
+    const box = (await page.locator(".game-screen").boundingBox())!;
+    // Height matters more than width here: a wide column on a short window must
+    // not push the board past the fold.
+    expect(box.width).toBeLessThanOrEqual(1280);
+    expect(box.y + box.height).toBeLessThanOrEqual(720 + 80);
+  }
+});

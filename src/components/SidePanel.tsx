@@ -21,6 +21,7 @@ import {
   type CustomBackground,
 } from "../game/customBackground";
 import type { LevelChallenge } from "../game/challenges";
+import { DISPLAY_SIZES, type DisplaySize } from "../game/display";
 import {
   ACCESSORIES,
   CHARMS,
@@ -59,6 +60,7 @@ export type MenuHandlers = {
   /** Starts a timed level from the map. */
   onPlayLevel: (level: LevelChallenge) => void;
   onEquipAccessory: (id: AccessoryId) => void;
+  onDisplaySize: (size: DisplaySize) => void;
   onEquipCharm: (id: CharmId) => void;
   onUploadBackground: (file: File) => void;
   onRemoveCustomBackground: () => void;
@@ -206,6 +208,7 @@ export function SidePanel({
   customBackground = null,
   customBackgroundActive = false,
   uploadNotice = null,
+  displaySize = "compact",
   settingsSection: controlledSection,
   onSectionChange,
   adminSlot,
@@ -235,6 +238,8 @@ export function SidePanel({
   customBackground?: CustomBackground | null;
   customBackgroundActive?: boolean;
   uploadNotice?: string | null;
+  /** How much of the window the cabinet uses. */
+  displaySize?: DisplaySize;
   /** Which Settings section to show; omit to let the panel manage it. */
   settingsSection?: SettingsSection;
   onSectionChange?: (section: SettingsSection) => void;
@@ -1368,6 +1373,58 @@ export function SidePanel({
               <h2 id="difficulty-title">{t.side.difficultyTitle}</h2>
             </div>
             <ModeList modes={modes} mode={mode} onMode={handlers.onMode} />
+          </section>
+          )}
+
+          {section === "play" && (
+          <section className="settings-section" aria-labelledby="display-title">
+            <div className="section-heading">
+              <Icon name="expand" size={17} />
+              <h2 id="display-title">{t.menu.displayTitle}</h2>
+            </div>
+            {/*
+              Three sizes, not a slider. A slider makes the player hunt for a
+              width that looks right; three named choices each describe a layout
+              outright, and the hint under each says what changes.
+            */}
+            <div
+              className="display-sizes"
+              role="radiogroup"
+              aria-label={t.menu.displayTitle}
+              data-testid="display-sizes"
+            >
+              {DISPLAY_SIZES.map((size) => {
+                const selected = displaySize === size;
+                const label =
+                  size === "compact"
+                    ? t.menu.displayCompact
+                    : size === "wide"
+                      ? t.menu.displayWide
+                      : t.menu.displayFull;
+                const hint =
+                  size === "compact"
+                    ? t.menu.displayCompactHint
+                    : size === "wide"
+                      ? t.menu.displayWideHint
+                      : t.menu.displayFullHint;
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`display-size ${selected ? "selected" : ""}`}
+                    data-testid={`display-size-${size}`}
+                    onClick={() => handlers.onDisplaySize(size)}
+                  >
+                    <span className={`display-size-glyph glyph-${size}`} aria-hidden="true" />
+                    <strong>{label}</strong>
+                    <small>{hint}</small>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="display-note">{t.menu.displayBody}</p>
           </section>
           )}
 
