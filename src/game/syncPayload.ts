@@ -8,7 +8,15 @@
  * scores. `normalizeProgress` / `normalizeScore` already enforce the catalog and
  * numeric ranges, so they are reused instead of duplicated.
  */
-import { normalizeProgress, type Progress } from "./progress";
+import {
+  AURAS,
+  BACKGROUNDS,
+  CUSTOM_COLOR_PRICE,
+  POWER_UPS,
+  SKINS,
+  normalizeProgress,
+  type Progress,
+} from "./progress";
 import { normalizeScore, type HighScore } from "./storage";
 
 /** Shape stored in `snakebyte_profiles.progress`. */
@@ -69,10 +77,53 @@ export function mergePayloads(
  * A single weighted number was tried first and was wrong: with a 50M coin cap,
  * a coin-rich but less experienced save outranked a genuinely more advanced one.
  */
+/**
+ * Which of two saves is further along.
+ *
+ * Coins used to be compared directly, which made *spending* look like going
+ * backwards: buying a skin lowered your coin count, so a stale cloud copy with
+ * more coins outranked the device that had just bought something. The merge
+ * then restored the old save — item gone, coins refunded — every single time.
+ *
+ * What matters is not raw coins but **net worth**: coins plus everything spent
+ * on permanent inventory. Buying an item converts coins into items at exactly
+ * the catalog price, so net worth is unchanged and the purchase is never
+ * punished. Spending is still visible through `xp` and the lifetime counters,
+ * which only ever grow.
+ */
+export function netWorth(progress: Progress): number {
+  const owns = (list: readonly string[] | undefined, id: string) =>
+    Array.isArray(list) && list.includes(id);
+  const skins = SKINS.reduce(
+    (total, skin) =>
+      owns(progress.ownedSkins, skin.id) ? total + skin.price : total,
+    0,
+  );
+  const backgrounds = BACKGROUNDS.reduce(
+    (total, bg) =>
+      owns(progress.ownedBackgrounds, bg.id) ? total + bg.price : total,
+    0,
+  );
+  const auras = AURAS.reduce(
+    (total, aura) =>
+      owns(progress.ownedAuras, aura.id) ? total + aura.price : total,
+    0,
+  );
+  const powerUps = POWER_UPS.reduce(
+    (total, power) =>
+      owns(progress.ownedPowerUps, power.id) ? total + power.price : total,
+    0,
+  );
+  const customColor = progress.customColorOwned ? CUSTOM_COLOR_PRICE : 0;
+  const coins = Number.isFinite(progress.coins) ? progress.coins : 0;
+  return coins + skins + backgrounds + auras + powerUps + customColor;
+}
+
 export function compareSaves(a: Progress, b: Progress): number {
   const order: [number, number][] = [
     [a.xp, b.xp],
-    [a.coins, b.coins],
+    // Net worth instead of raw coins: a purchase is value-neutral, not a loss.
+    [netWorth(a), netWorth(b)],
     [a.stats.runs, b.stats.runs],
     [a.stats.apples, b.stats.apples],
     [a.stats.bestScore, b.stats.bestScore],

@@ -467,6 +467,8 @@ export type Translations = {
     purchased: (name: string) => string;
     notEnoughCoins: string;
     colorLocked: string;
+    alreadyOwned: string;
+    purchaseFailed: string;
     customColorLabel: string;
     powerUpSlots: (used: number, total: number) => string;
     closetTitle: string;
@@ -1031,6 +1033,8 @@ const en: Translations = {
     purchased: (name) => `${name} purchased`,
     notEnoughCoins: "Not enough coins yet. Keep playing!",
     colorLocked: "That colour comes with a skin. Buy it in the Shop first.",
+    alreadyOwned: "Already yours.",
+    purchaseFailed: "That purchase did not go through.",
     customColorLabel: "Any colour",
     powerUpSlots: (used, total) => `${used} of ${total} slots used`,
     closetTitle: "Closet",
@@ -1645,6 +1649,8 @@ const zhTW: Translations = {
     purchased: (name) => `已購買 ${name}`,
     notEnoughCoins: "金幣還不夠，再玩一下吧！",
     colorLocked: "這個顏色要購買對應造型才能使用，請先到商店購買。",
+    alreadyOwned: "已經是你的了。",
+    purchaseFailed: "購買沒有完成。",
     customColorLabel: "自訂顏色",
     powerUpSlots: (used, total) => `已使用 ${used} / ${total} 個欄位`,
     closetTitle: "衣櫥",
@@ -2259,6 +2265,8 @@ const ja: Translations = {
     purchased: (name) => `${name} を購入しました`,
     notEnoughCoins: "まだコインが足りません。プレイを続けよう！",
     colorLocked: "この色はスキンを買うと使えます。まずショップで購入してください。",
+    alreadyOwned: "すでに持っています。",
+    purchaseFailed: "購入できませんでした。",
     customColorLabel: "カスタムカラー",
     powerUpSlots: (used, total) => `${used} / ${total} スロット使用中`,
     closetTitle: "クローゼット",
@@ -2873,6 +2881,8 @@ const ko: Translations = {
     purchased: (name) => `${name} 구매 완료`,
     notEnoughCoins: "코인이 부족합니다. 계속 플레이하세요!",
     colorLocked: "이 색은 스킨을 사야 쓸 수 있어요. 상점에서 먼저 구매하세요.",
+    alreadyOwned: "이미 보유 중입니다.",
+    purchaseFailed: "구매가 완료되지 않았습니다.",
     customColorLabel: "사용자 색상",
     powerUpSlots: (used, total) => `${total}칸 중 ${used}칸 사용`,
     closetTitle: "옷장",
@@ -3489,6 +3499,8 @@ const es: Translations = {
     purchased: (name) => `${name} comprado`,
     notEnoughCoins: "Aún no tienes monedas suficientes. ¡Sigue jugando!",
     colorLocked: "Ese color viene con una piel. Cómprala en la tienda.",
+    alreadyOwned: "Ya es tuyo.",
+    purchaseFailed: "La compra no se completó.",
     customColorLabel: "Color libre",
     powerUpSlots: (used, total) => `${used} de ${total} espacios usados`,
     closetTitle: "Vestuario",
@@ -4105,6 +4117,8 @@ const fr: Translations = {
     purchased: (name) => `${name} acheté`,
     notEnoughCoins: "Pas encore assez de pièces. Continuez à jouer !",
     colorLocked: "Cette couleur vient avec une peau. Achetez-la dans la boutique.",
+    alreadyOwned: "Déjà à vous.",
+    purchaseFailed: "L'achat n'a pas abouti.",
     customColorLabel: "Couleur libre",
     powerUpSlots: (used, total) => `${used} emplacements sur ${total} utilisés`,
     closetTitle: "Garde-robe",
@@ -4721,6 +4735,8 @@ const de: Translations = {
     purchased: (name) => `${name} gekauft`,
     notEnoughCoins: "Noch nicht genug Münzen. Weiterspielen!",
     colorLocked: "Diese Farbe gehört zu einem Skin. Kaufe ihn zuerst im Shop.",
+    alreadyOwned: "Gehört dir schon.",
+    purchaseFailed: "Der Kauf ging nicht durch.",
     customColorLabel: "Freie Farbe",
     powerUpSlots: (used, total) => `${used} von ${total} Plätzen belegt`,
     closetTitle: "Garderobe",
@@ -5337,6 +5353,8 @@ const pt: Translations = {
     purchased: (name) => `${name} comprado`,
     notEnoughCoins: "Ainda não há moedas suficientes. Continue jogando!",
     colorLocked: "Essa cor vem com uma pele. Compre na loja primeiro.",
+    alreadyOwned: "Já é seu.",
+    purchaseFailed: "A compra não concluiu.",
     customColorLabel: "Cor livre",
     powerUpSlots: (used, total) => `${used} de ${total} espaços usados`,
     closetTitle: "Guarda-roupa",

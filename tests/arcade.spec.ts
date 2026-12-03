@@ -2108,3 +2108,49 @@ test("buttons answer a press with a jelly squash", async ({ page }) => {
   );
   expect(transition).toContain("transform");
 });
+
+test("a purchase survives a reload, not just the click", async ({ page }) => {
+  // The reported bug: buying appeared to work, then the item vanished and the
+  // coins came back. The click was never the problem — the sync that runs a few
+  // seconds later threw the purchase away because spending looked like losing.
+  await seedProgress(page, { coins: 3000 });
+  await page.getByTestId("menu-tab-shop").click();
+  await page.getByTestId("shop-buy-skin-mint").click();
+
+  // Immediately owned and charged.
+  await expect(page.getByTestId("shop-skin-mint")).toContainText(/Owned/);
+  await expect(page.getByTestId("shop-coins")).toContainText("2880");
+
+  // Wait past the debounced sync window, then reload: a real save, not a
+  // transient render, must be what is left.
+  await page.waitForTimeout(3200);
+  await page.reload();
+  await page.getByTestId("menu-tab-shop").click();
+  await expect(page.getByTestId("shop-skin-mint")).toContainText(/Owned/);
+  await expect(page.getByTestId("shop-coins")).toContainText("2880");
+
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("bitarcade.snakebyte.v1.progress") ?? "{}"),
+  );
+  expect(stored.ownedSkins).toContain("mint");
+  expect(stored.coins).toBe(2880);
+});
+
+test("a refused purchase says why instead of doing nothing", async ({ page }) => {
+  // Buttons used to be `disabled` when unaffordable, with no styling to say so,
+  // so a tap did nothing at all and looked broken.
+  await seedProgress(page, { coins: 10 });
+  await page.getByTestId("menu-tab-shop").click();
+
+  const expensive = page.getByTestId("shop-buy-skin-gold");
+  await expect(expensive).toHaveAttribute("aria-disabled", "true");
+  await expensive.click();
+
+  await expect(page.getByTestId("menu-notice")).toBeVisible();
+  await expect(page.getByTestId("menu-notice")).toHaveAttribute("data-tone", "warn");
+  await expect(page.getByTestId("menu-notice")).toContainText(/not enough coins/i);
+
+  // Still unowned, still poor.
+  await expect(page.getByTestId("shop-skin-gold")).not.toContainText(/Owned/);
+  await expect(page.getByTestId("shop-coins")).toContainText("10");
+});

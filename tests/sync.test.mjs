@@ -30,6 +30,8 @@ const { normalizePayload, mergePayloads, compareSaves, bestOf } = await load(
   bundling("src/game/syncPayload.ts"),
 );
 const { newScoreEntry } = await load(bundling("src/game/storage.ts"));
+const progressModule = await load(bundling("src/game/progress.ts"));
+const { netWorth } = await load(bundling("src/game/syncPayload.ts"));
 const { expectedRunScore, DEFAULT_GAME_RULES } = await load(
   bundling("src/game/rules.ts"),
 );
@@ -225,4 +227,71 @@ test("bestOf reports the top score, or zero for none", () => {
   assert.equal(bestOf([]), 0);
   assert.equal(bestOf([legit(2), legit(9, { id: "top-run-1" })]),
     expectedRunScore(DEFAULT_GAME_RULES, "easy", 9));
+});
+
+/* ------------------------------------------------------- spending is progress */
+
+test("buying something is never undone by a sync", () => {
+  // Caught a real bug. The merge used to rank saves by raw coins, so spending
+  // made the purchaser's save look *worse* than the stale cloud copy: the next
+  // sync restored the old save, item gone and coins refunded, every time.
+  const cloud = {
+    ...progressModule.defaultProgress(),
+    xp: 5000,
+    coins: 2000,
+    ownedSkins: ["lime"],
+  };
+  const purchased = progressModule.purchase(cloud, "skin", "mint");
+  assert.equal(purchased.ok, true);
+  const local = payload({ ...purchased.next });
+
+  // A purchase converts coins into an item at its exact price, so a device
+  // that has bought something is not "behind" — its net worth is unchanged.
+  assert.equal(
+    netWorth(purchased.next),
+    netWorth(cloud),
+    "spending at catalog price is value-neutral",
+  );
+
+  const { payload: merged, changedLocally } = mergePayloads(
+    local,
+    payload({ ...cloud }),
+  );
+  assert.equal(changedLocally, false, "the purchaser's save wins");
+  assert.ok(merged.progress.ownedSkins.includes("mint"), "the item survives");
+  assert.equal(merged.progress.coins, 1880, "the coins stay spent");
+});
+
+test("a genuinely newer cloud save still wins over a purchase", () => {
+  // The fix must not make local saves win unconditionally.
+  const cloud = {
+    ...progressModule.defaultProgress(),
+    xp: 5000,
+    coins: 2000,
+    ownedSkins: ["lime"],
+  };
+  const purchased = progressModule.purchase(cloud, "skin", "mint").next;
+  const newer = {
+    ...progressModule.defaultProgress(),
+    xp: 9000,
+    coins: 300,
+    ownedSkins: ["lime", "gold"],
+  };
+  const { payload: merged, changedLocally } = mergePayloads(
+    payload({ ...purchased }),
+    payload({ ...newer }),
+  );
+  assert.equal(changedLocally, true);
+  assert.equal(merged.progress.xp, 9000);
+  assert.ok(merged.progress.ownedSkins.includes("gold"));
+});
+
+test("net worth counts every kind of permanent purchase", () => {
+  const base = progressModule.defaultProgress();
+  const withSkin = progressModule.purchase({ ...base, coins: 10_000 }, "skin", "gold");
+  const withAura = progressModule.purchase({ ...withSkin.next }, "aura", "void");
+  const withColor = progressModule.purchase({ ...withAura.next }, "customColor", "customColor");
+  // Every purchase spends its price and adds the same value back.
+  assert.equal(netWorth(withColor.next), netWorth({ ...base, coins: 10_000 }));
+  assert.ok(netWorth(withColor.next) > netWorth(base));
 });
