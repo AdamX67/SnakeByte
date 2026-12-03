@@ -7,7 +7,11 @@ import {
 } from "react";
 import { Icon } from "./components/Icon";
 import { GameCanvas } from "./components/GameCanvas";
-import { SidePanel, type MenuHandlers } from "./components/SidePanel";
+import {
+  SidePanel,
+  type MenuHandlers,
+  type SettingsSection,
+} from "./components/SidePanel";
 import { LanguageSelector } from "./components/LanguageSelector";
 import {
   COLS,
@@ -156,6 +160,12 @@ function Hotkey({ children }: { children: React.ReactNode }) {
   return <kbd>{children}</kbd>;
 }
 
+/** A short name for the header: the local part of the address, capped. */
+function accountHandle(email: string): string {
+  const local = email.split("@")[0] ?? email;
+  return local.length > 12 ? `${local.slice(0, 11)}…` : local;
+}
+
 /** How often a signed-in player re-reads the shared rules. */
 const RULES_POLL_MS = 20_000;
 
@@ -214,6 +224,7 @@ export default function App() {
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const progressRef = useRef(progress);
   const [tab, setTab] = useState<PanelTab>(readPanelTab);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("play");
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
   // A refusal must not look like a success: the same banner carries both.
   const [menuNoticeTone, setMenuNoticeTone] = useState<"ok" | "warn">("ok");
@@ -1130,12 +1141,10 @@ export default function App() {
   const openAccountSettings = useCallback(() => {
     setTab("settings");
     savePanelTab("settings");
-    // The scroll target may mount after the tab switch, so defer one frame.
-    window.setTimeout(() => {
-      document
-        .querySelector(".account-section")
-        ?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }, 60);
+    // Account is its own section now, so selecting it *is* the handoff. The
+    // old scrollIntoView targeted a block that is no longer rendered on the
+    // default section, so it silently did nothing.
+    setSettingsSection("account");
   }, []);
 
   const changeTab = useCallback(
@@ -1803,6 +1812,26 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className={`help-button account-button ${account ? "account-signed-in" : ""}`}
+                aria-label={
+                  account
+                    ? `${t.menu.headerSignIn}: ${account.email}`
+                    : t.menu.headerSignIn
+                }
+                title={
+                  account ? account.email : t.menu.headerAccountHint
+                }
+                data-testid="header-account"
+                data-signed-in={account ? "true" : "false"}
+                onClick={openAccountSettings}
+              >
+                <Icon name={account ? "trophy" : "lock"} size={16} />
+                <span className="account-button-label">
+                  {account ? accountHandle(account.email) : t.menu.headerSignIn}
+                </span>
+              </button>
+              <button
+                type="button"
                 className="help-button rules-button"
                 aria-label={t.rulesButton.aria}
                 title={t.rulesButton.title}
@@ -2302,6 +2331,8 @@ export default function App() {
             />
           }
               tab={tab}
+              settingsSection={settingsSection}
+              onSectionChange={setSettingsSection}
               onTab={changeTab}
               progress={progress}
               mode={view.mode}

@@ -2154,3 +2154,63 @@ test("a refused purchase says why instead of doing nothing", async ({ page }) =>
   await expect(page.getByTestId("shop-skin-gold")).not.toContainText(/Owned/);
   await expect(page.getByTestId("shop-coins")).toContainText("10");
 });
+
+test("sign-in is reachable from the header, not buried in Settings", async ({
+  page,
+}) => {
+  const button = page.getByTestId("header-account");
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("data-signed-in", "false");
+  await expect(button).toContainText(/Sign in/i);
+
+  // One tap lands on the account form itself.
+  await button.click();
+  await expect(page.getByTestId("menu-panel-settings")).toBeVisible();
+  await expect(page.getByTestId("account-form")).toBeVisible();
+  await expect(page.getByTestId("settings-subtab-account")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  // And it fits beside the existing header controls without overflowing.
+  const header = (await page.locator(".header-actions").boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(header.x + header.width).toBeLessThanOrEqual(viewport.width + 1);
+});
+
+test("the header account control shows who is signed in", async ({ page }) => {
+  // Signing in for real needs the backend, so seed the session the app reads.
+  await page.route("**/auth/v1/user", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "11111111-2222-3333-4444-555555555555",
+        email: "adamle11046@gmail.com",
+      }),
+    }),
+  );
+  await page.route("**/auth/v1/token**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        access_token: "test",
+        token_type: "bearer",
+        expires_in: 3600,
+        refresh_token: "test",
+        user: {
+          id: "11111111-2222-3333-4444-555555555555",
+          email: "adamle11046@gmail.com",
+        },
+      }),
+    }),
+  );
+  await page.goto("/");
+  const button = page.getByTestId("header-account");
+  // The label is the local part of the address, capped, with the full address
+  // in the tooltip.
+  await expect(button).toHaveAttribute("data-signed-in", "true");
+  await expect(button).toContainText("adamle1104");
+  await expect(button).toHaveAttribute("title", "adamle11046@gmail.com");
+});

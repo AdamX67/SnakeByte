@@ -466,6 +466,9 @@ export type Translations = {
     needCoins: string;
     purchased: (name: string) => string;
     notEnoughCoins: string;
+    /** Sign-in control in the site header. */
+    headerSignIn: string;
+    headerAccountHint: string;
     colorLocked: string;
     alreadyOwned: string;
     purchaseFailed: string;
@@ -1033,6 +1036,8 @@ const en: Translations = {
     purchased: (name) => `${name} purchased`,
     notEnoughCoins: "Not enough coins yet. Keep playing!",
     colorLocked: "That colour comes with a skin. Buy it in the Shop first.",
+    headerSignIn: "Sign in",
+    headerAccountHint: "Sign in to save progress across devices",
     alreadyOwned: "Already yours.",
     purchaseFailed: "That purchase did not go through.",
     customColorLabel: "Any colour",
@@ -1649,6 +1654,8 @@ const zhTW: Translations = {
     purchased: (name) => `已購買 ${name}`,
     notEnoughCoins: "金幣還不夠，再玩一下吧！",
     colorLocked: "這個顏色要購買對應造型才能使用，請先到商店購買。",
+    headerSignIn: "登入",
+    headerAccountHint: "登入後可在不同裝置同步進度",
     alreadyOwned: "已經是你的了。",
     purchaseFailed: "購買沒有完成。",
     customColorLabel: "自訂顏色",
@@ -2265,6 +2272,8 @@ const ja: Translations = {
     purchased: (name) => `${name} を購入しました`,
     notEnoughCoins: "まだコインが足りません。プレイを続けよう！",
     colorLocked: "この色はスキンを買うと使えます。まずショップで購入してください。",
+    headerSignIn: "ログイン",
+    headerAccountHint: "ログインすると進行状況を端末間で共有できます",
     alreadyOwned: "すでに持っています。",
     purchaseFailed: "購入できませんでした。",
     customColorLabel: "カスタムカラー",
@@ -2881,6 +2890,8 @@ const ko: Translations = {
     purchased: (name) => `${name} 구매 완료`,
     notEnoughCoins: "코인이 부족합니다. 계속 플레이하세요!",
     colorLocked: "이 색은 스킨을 사야 쓸 수 있어요. 상점에서 먼저 구매하세요.",
+    headerSignIn: "로그인",
+    headerAccountHint: "로그인하면 기기 간 진행 상황이 동기화됩니다",
     alreadyOwned: "이미 보유 중입니다.",
     purchaseFailed: "구매가 완료되지 않았습니다.",
     customColorLabel: "사용자 색상",
@@ -3499,6 +3510,8 @@ const es: Translations = {
     purchased: (name) => `${name} comprado`,
     notEnoughCoins: "Aún no tienes monedas suficientes. ¡Sigue jugando!",
     colorLocked: "Ese color viene con una piel. Cómprala en la tienda.",
+    headerSignIn: "Entrar",
+    headerAccountHint: "Inicia sesión para guardar el progreso en todos tus dispositivos",
     alreadyOwned: "Ya es tuyo.",
     purchaseFailed: "La compra no se completó.",
     customColorLabel: "Color libre",
@@ -4117,6 +4130,8 @@ const fr: Translations = {
     purchased: (name) => `${name} acheté`,
     notEnoughCoins: "Pas encore assez de pièces. Continuez à jouer !",
     colorLocked: "Cette couleur vient avec une peau. Achetez-la dans la boutique.",
+    headerSignIn: "Connexion",
+    headerAccountHint: "Connectez-vous pour synchroniser votre progression",
     alreadyOwned: "Déjà à vous.",
     purchaseFailed: "L'achat n'a pas abouti.",
     customColorLabel: "Couleur libre",
@@ -4735,6 +4750,8 @@ const de: Translations = {
     purchased: (name) => `${name} gekauft`,
     notEnoughCoins: "Noch nicht genug Münzen. Weiterspielen!",
     colorLocked: "Diese Farbe gehört zu einem Skin. Kaufe ihn zuerst im Shop.",
+    headerSignIn: "Anmelden",
+    headerAccountHint: "Melde dich an, um deinen Fortschritt zu synchronisieren",
     alreadyOwned: "Gehört dir schon.",
     purchaseFailed: "Der Kauf ging nicht durch.",
     customColorLabel: "Freie Farbe",
@@ -5353,6 +5370,8 @@ const pt: Translations = {
     purchased: (name) => `${name} comprado`,
     notEnoughCoins: "Ainda não há moedas suficientes. Continue jogando!",
     colorLocked: "Essa cor vem com uma pele. Compre na loja primeiro.",
+    headerSignIn: "Entrar",
+    headerAccountHint: "Entre para sincronizar o progresso entre dispositivos",
     alreadyOwned: "Já é seu.",
     purchaseFailed: "A compra não concluiu.",
     customColorLabel: "Cor livre",

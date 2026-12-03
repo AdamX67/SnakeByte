@@ -68,7 +68,7 @@ type TabDef = { id: PanelTab; icon: "flag" | "coin" | "palette" | "sliders" };
  * and looks, the account, and the admin panel have nothing to do with each
  * other, so stacking them forced a lot of scrolling on a phone.
  */
-type SettingsSection = "play" | "audio" | "account" | "admin";
+export type SettingsSection = "play" | "audio" | "account" | "admin";
 const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "play",
   "audio",
@@ -176,6 +176,8 @@ export function SidePanel({
   accountMessage,
   isAdmin,
   showAdmin,
+  settingsSection: controlledSection,
+  onSectionChange,
   adminSlot,
   handlers,
 }: {
@@ -199,6 +201,9 @@ export function SidePanel({
   accountMessage: string | null;
   isAdmin: boolean;
   showAdmin: boolean;
+  /** Which Settings section to show; omit to let the panel manage it. */
+  settingsSection?: SettingsSection;
+  onSectionChange?: (section: SettingsSection) => void;
   /** The admin panel, rendered by the app so it can own its own state. */
   adminSlot: ReactNode;
   handlers: MenuHandlers;
@@ -213,8 +218,14 @@ export function SidePanel({
   const level = levelState(progress.xp);
   const activeSkin = resolveSkin(progress.equippedSkin);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [settingsSection, setSettingsSection] =
-    useState<SettingsSection>("play");
+  // The section can be driven from outside (the header's sign-in button opens
+  // Account directly); without a prop it manages itself.
+  const [ownSection, setOwnSection] = useState<SettingsSection>("play");
+  const settingsSection = controlledSection ?? ownSection;
+  const setSettingsSection = (next: SettingsSection) => {
+    setOwnSection(next);
+    onSectionChange?.(next);
+  };
   // The Admin section only exists for an admin; fall back if it is not one.
   const section: SettingsSection =
     settingsSection === "admin" && !isAdmin ? "play" : settingsSection;
