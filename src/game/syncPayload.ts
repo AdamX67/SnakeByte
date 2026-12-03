@@ -17,6 +17,7 @@ import {
   normalizeProgress,
   type Progress,
 } from "./progress";
+import { ACCESSORIES, CHARMS } from "./accessories";
 import { normalizeScore, type HighScore } from "./storage";
 
 /** Shape stored in `snakebyte_profiles.progress`. */
@@ -114,9 +115,21 @@ export function netWorth(progress: Progress): number {
       owns(progress.ownedPowerUps, power.id) ? total + power.price : total,
     0,
   );
+  const accessories = ACCESSORIES.reduce(
+    (total, item) =>
+      owns(progress.ownedAccessories, item.id) ? total + item.price : total,
+    0,
+  );
+  const charms = CHARMS.reduce(
+    (total, item) =>
+      owns(progress.ownedCharms, item.id) ? total + item.price : total,
+    0,
+  );
   const customColor = progress.customColorOwned ? CUSTOM_COLOR_PRICE : 0;
   const coins = Number.isFinite(progress.coins) ? progress.coins : 0;
-  return coins + skins + backgrounds + auras + powerUps + customColor;
+  return (
+    coins + skins + backgrounds + auras + powerUps + accessories + charms + customColor
+  );
 }
 
 export function compareSaves(a: Progress, b: Progress): number {

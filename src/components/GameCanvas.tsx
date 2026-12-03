@@ -20,6 +20,11 @@ import {
   type CustomBackground,
   type CustomBackgroundFit,
 } from "../game/customBackground";
+import {
+  accessoryById,
+  accessoryPatches,
+  type AccessoryId,
+} from "../game/accessories";
 
 const RAINBOW_PALETTES: readonly SnakePalette[] = SNAKE_COLOR_PRESETS.map(
   (preset) => makeSnakePalette(preset.hex),
@@ -164,6 +169,7 @@ export function GameCanvas({
   background = "forest",
   customBackground = null,
   aura = "none",
+  accessory = "none",
 }: {
   game: SnakeEngine;
   phase: Phase;
@@ -175,6 +181,7 @@ export function GameCanvas({
   /** The player's uploaded picture, or null for a preset-only board. */
   customBackground?: CustomBackground | null;
   aura?: AuraId;
+  accessory?: AccessoryId;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reducedMotion = useReducedMotion();
@@ -184,6 +191,7 @@ export function GameCanvas({
   const styleRef = useRef<SkinStyle>(skinStyle);
   const auraRef = useRef(auraById(aura) ?? auraById("none"));
   const nightRef = useRef(night);
+  const accessoryRef = useRef<AccessoryId>(accessory);
   const themeRef = useRef<BackgroundTheme>(backgroundTheme(background));
   const pictureRef = useRef<HTMLImageElement | null>(null);
   const pictureUrlRef = useRef<string | null>(null);
@@ -475,6 +483,19 @@ export function GameCanvas({
           ctx.fillRect(s * 0.66, -s * 0.14, s * 0.14, s * 0.09);
           ctx.fillRect(s * 0.66, s * 0.04, s * 0.14, s * 0.09);
         }
+        /*
+         * The accessory is drawn inside the same rotated local space as the
+         * head, so a crown sits on the crown of the head whichever way the
+         * snake faces. Geometry lives in `accessories.ts` so the shapes are
+         * testable and can be previewed in the shop without a canvas.
+         */
+        const worn = accessoryById(accessoryRef.current);
+        if (worn && worn.id !== "none") {
+          for (const patch of accessoryPatches(worn.id, s, worn.color)) {
+            ctx.fillStyle = patch.color;
+            ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
+          }
+        }
         ctx.restore();
       }
       if (game.graceMs > 0 && game.phase === "playing" && centers[0]) {
@@ -613,8 +634,18 @@ export function GameCanvas({
     auraRef.current = auraById(aura) ?? auraById("none");
     nightRef.current = night;
     themeRef.current = backgroundTheme(background);
+    accessoryRef.current = accessory;
     paintRef.current?.();
-  }, [snakeColor, rainbowActive, reducedMotion, skinStyle, night, background, aura]);
+  }, [
+    snakeColor,
+    rainbowActive,
+    reducedMotion,
+    skinStyle,
+    night,
+    background,
+    aura,
+    accessory,
+  ]);
 
   /*
    * Decoding is asynchronous, so the field is rebuilt once the picture is ready
