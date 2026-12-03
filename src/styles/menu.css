@@ -1909,3 +1909,34 @@
     animation: none;
   }
 }
+
+/* A price you cannot afford still has to look like a price, and still has to be
+   tappable so the refusal can be explained rather than silently ignored. */
+.shop-buy.too-poor {
+  border-color: #4a3a3a;
+  background: #1d1414;
+  color: #c08a8a;
+  cursor: pointer;
+}
+
+.shop-buy.too-poor:hover,
+.shop-buy.too-poor:active {
+  border-color: #7a4a4a;
+  color: #e8a8a8;
+}
+
+.shop-buy[aria-disabled="true"] {
+  opacity: 0.85;
+}
+
+/* A refusal shares the notice banner with successes, so it has to look
+   different — a red-warm strip and a lock, never a green check. */
+.menu-notice.warn {
+  border-color: #7a4a3a;
+  background: #241210;
+  color: #f0b8a0;
+}
+
+.menu-notice.warn .icon {
+  color: #e8836a;
+}

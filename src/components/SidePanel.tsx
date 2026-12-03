@@ -634,7 +634,7 @@ export function SidePanel({
                         className={`shop-buy ${affordable ? "" : "too-poor"}`}
                         aria-label={t.menu.buyAria(skinName(t, skin.id), skin.price)}
                         data-testid={`shop-buy-skin-${skin.id}`}
-                        disabled={!affordable}
+                        aria-disabled={!affordable}
                         onClick={() => handlers.onBuy("skin", skin.id)}
                       >
                         <Icon name="coin" size={9} />
@@ -673,7 +673,7 @@ export function SidePanel({
                           bg.price,
                         )}
                         data-testid={`shop-buy-bg-${bg.id}`}
-                        disabled={!affordable}
+                        aria-disabled={!affordable}
                         onClick={() => handlers.onBuy("background", bg.id)}
                       >
                         <Icon name="coin" size={9} />
@@ -726,7 +726,7 @@ export function SidePanel({
                           power.price,
                         )}
                         data-testid={`shop-buy-power-${power.id}`}
-                        disabled={!affordable}
+                        aria-disabled={!affordable}
                         onClick={() => handlers.onBuy("powerUp", power.id)}
                       >
                         <Icon name="coin" size={9} />
@@ -767,7 +767,7 @@ export function SidePanel({
                         className={`shop-buy ${affordable ? "" : "too-poor"}`}
                         aria-label={t.menu.buyAria(auraName(t, aura.id), aura.price)}
                         data-testid={`shop-buy-aura-${aura.id}`}
-                        disabled={!affordable}
+                        aria-disabled={!affordable}
                         onClick={() => handlers.onBuy("aura", aura.id)}
                       >
                         <Icon name="coin" size={9} />

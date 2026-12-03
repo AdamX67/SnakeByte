@@ -215,6 +215,8 @@ export default function App() {
   const progressRef = useRef(progress);
   const [tab, setTab] = useState<PanelTab>(readPanelTab);
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
+  // A refusal must not look like a success: the same banner carries both.
+  const [menuNoticeTone, setMenuNoticeTone] = useState<"ok" | "warn">("ok");
   const [worldTwoCelebration, setWorldTwoCelebration] = useState(false);
   const nightmareActiveRef = useRef(false);
   const finishRunProgressRef = useRef(() => {});
@@ -1103,7 +1105,9 @@ export default function App() {
   }, [progress, scores, account, adoptRemotePayload, snapshotAccount]);
 
   const startMenuNoticeTimer = useRef<number | null>(null);
-  const showMenuNotice = useCallback((message: string) => {
+  const showMenuNotice = useCallback(
+    (message: string, tone: "ok" | "warn" = "ok") => {
+    setMenuNoticeTone(tone);
     setMenuNotice(message);
     if (startMenuNoticeTimer.current !== null)
       window.clearTimeout(startMenuNoticeTimer.current);
@@ -1111,7 +1115,9 @@ export default function App() {
       () => setMenuNotice(null),
       2600,
     );
-  }, []);
+    },
+    [],
+  );
   useEffect(
     () => () => {
       if (startMenuNoticeTimer.current !== null)
@@ -1158,10 +1164,18 @@ export default function App() {
       const current = progressRef.current;
       const result = purchase(current, kind, id);
       if (!result.ok) {
-        if (result.reason === "coins") {
-          audio.play("wall");
-          showMenuNotice(t.menu.notEnoughCoins);
-        }
+        // Every refusal used to be silent: a purchase that could not be
+        // afforded merely did nothing, which reads exactly like a broken
+        // button. Say why, whatever the reason.
+        audio.play("wall");
+        showMenuNotice(
+          result.reason === "coins"
+            ? t.menu.notEnoughCoins
+            : result.reason === "owned"
+              ? t.menu.alreadyOwned
+              : t.menu.purchaseFailed,
+          "warn",
+        );
         return;
       }
       audio.unlock();
@@ -2077,11 +2091,15 @@ export default function App() {
                   <EasterEggToast egg={egg} />
                   {menuNotice && (
                     <div
-                      className="menu-notice"
+                      className={`menu-notice ${menuNoticeTone === "warn" ? "warn" : ""}`}
                       role="status"
                       data-testid="menu-notice"
+                      data-tone={menuNoticeTone}
                     >
-                      <Icon name="check" size={12} />
+                      <Icon
+                        name={menuNoticeTone === "warn" ? "lock" : "check"}
+                        size={12}
+                      />
                       {menuNotice}
                     </div>
                   )}
