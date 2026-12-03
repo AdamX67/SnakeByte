@@ -1998,3 +1998,140 @@
     padding: 7px 9px;
   }
 }
+
+/* ----------------------------------------------------- background uploader */
+
+.mini-sunset {
+  background-color: #241521;
+  box-shadow: inset 0 0 12px #ffa07a55;
+}
+
+.mini-candy {
+  background-color: #1a2135;
+  box-shadow: inset 0 0 12px #ff9ad555;
+}
+
+.mini-custom {
+  background-size: cover;
+  background-position: center;
+}
+
+.bg-upload {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px dashed #39413a;
+  border-radius: 4px;
+  background: #10140f;
+}
+
+.bg-upload-head strong {
+  display: block;
+  color: #dfe5d8;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bg-upload-head p {
+  margin: 4px 0 0;
+  color: #8d948c;
+  font-size: 11px;
+  line-height: 1.45;
+  max-width: 46ch;
+}
+
+.bg-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* The real input is hidden but still focusable through the label, so keyboard
+   users get the same control without a styled file picker. */
+.bg-upload-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid #45503f;
+  border-radius: 4px;
+  background: #1b221a;
+  color: #dbe6d2;
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.bg-upload-button:hover {
+  background: #232c20;
+  border-color: #64775a;
+  color: #fff;
+}
+
+.bg-upload-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bg-upload-button:focus-within {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.bg-card.bg-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  min-width: 96px;
+  border: 1px solid #39413a;
+  border-radius: 4px;
+  background: #161b15;
+  color: #cfd6c8;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bg-card.bg-custom .mini-custom {
+  height: 34px;
+  border-radius: 2px;
+}
+
+.bg-card.bg-custom.selected {
+  border-color: var(--lime);
+  box-shadow: 0 0 0 1px var(--lime), 0 0 14px #b6ee7740;
+}
+
+.bg-upload-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 1px solid #4a3535;
+  border-radius: 4px;
+  background: #1f1616;
+  color: #e0bcb8;
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bg-upload-remove:hover {
+  border-color: #7d4b45;
+  color: #ffe4e0;
+}
+
+.bg-upload-notice {
+  margin: 9px 0 0;
+  color: #ffc9a6;
+  font-size: 11px;
+  line-height: 1.45;
+}

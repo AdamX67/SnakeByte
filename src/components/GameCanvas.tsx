@@ -15,6 +15,11 @@ import {
 } from "../game/snakeColor";
 import { backgroundTheme, type BackgroundTheme } from "../game/backgrounds";
 import { auraById, type AuraId, type SkinStyle } from "../game/progress";
+import {
+  coverRect,
+  type CustomBackground,
+  type CustomBackgroundFit,
+} from "../game/customBackground";
 
 const RAINBOW_PALETTES: readonly SnakePalette[] = SNAKE_COLOR_PRESETS.map(
   (preset) => makeSnakePalette(preset.hex),
@@ -71,6 +76,8 @@ function makeField(
   height: number,
   dpr: number,
   theme: BackgroundTheme,
+  picture: HTMLImageElement | null = null,
+  fit: CustomBackgroundFit = "cover",
 ) {
   const surface = document.createElement("canvas");
   surface.width = Math.round(width * dpr);
@@ -81,8 +88,43 @@ function makeField(
     ch = height / ROWS;
   ctx.fillStyle = theme.base;
   ctx.fillRect(0, 0, width, height);
+
+  if (picture && picture.complete && picture.naturalWidth > 0) {
+    // The picture replaces the checkerboard but not the grid: a translucent
+    // dark wash and the tile seams keep the playfield legible over any photo.
+    ctx.save();
+    ctx.globalAlpha = 1;
+    if (fit === "tile") {
+      const pattern = ctx.createPattern(picture, "repeat");
+      if (pattern) {
+        // A board tile renders about 22 CSS px; keep the picture at its own
+        // resolution so a pattern stays crisp.
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, width, height);
+      }
+    } else {
+      const box = coverRect(width, height, picture.naturalWidth, picture.naturalHeight);
+      ctx.drawImage(picture, box.x, box.y, box.width, box.height);
+    }
+    // Dim just enough for the snake to stay the brightest thing on screen.
+    ctx.fillStyle = "rgba(6, 9, 14, 0.52)";
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
+      if (picture) {
+        // Over a picture, draw only the seam lines rather than filled tiles.
+        ctx.fillStyle = "rgba(0, 0, 0, 0.10)";
+        ctx.fillRect(
+          Math.round(x * cw),
+          Math.round(y * ch),
+          Math.ceil(cw),
+          Math.ceil(ch),
+        );
+        continue;
+      }
       ctx.fillStyle = (x + y) % 2 ? theme.tileB : theme.tileA;
       ctx.fillRect(
         Math.round(x * cw) + 1,
@@ -120,6 +162,7 @@ export function GameCanvas({
   night = false,
   skinStyle = "cute",
   background = "forest",
+  customBackground = null,
   aura = "none",
 }: {
   game: SnakeEngine;
@@ -129,6 +172,8 @@ export function GameCanvas({
   night?: boolean;
   skinStyle?: SkinStyle;
   background?: string;
+  /** The player's uploaded picture, or null for a preset-only board. */
+  customBackground?: CustomBackground | null;
   aura?: AuraId;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -140,7 +185,12 @@ export function GameCanvas({
   const auraRef = useRef(auraById(aura) ?? auraById("none"));
   const nightRef = useRef(night);
   const themeRef = useRef<BackgroundTheme>(backgroundTheme(background));
+  const pictureRef = useRef<HTMLImageElement | null>(null);
+  const pictureUrlRef = useRef<string | null>(null);
+  const fitRef = useRef<CustomBackgroundFit>("cover");
   const paintRef = useRef<(() => void) | null>(null);
+  /** Forces the cached field surface to be rebuilt, not just repainted. */
+  const repaintRef = useRef<(() => void) | null>(null);
   const syncLoopRef = useRef<((nextPhase: Phase) => void) | null>(null);
 
   useEffect(() => {
@@ -156,6 +206,19 @@ export function GameCanvas({
       previousTime = performance.now();
     let field: HTMLCanvasElement;
     let fieldTheme: BackgroundTheme | null = null;
+    /** The picture baked into the cached field, so a swap rebuilds it. */
+    let fieldPicture: HTMLImageElement | null = null;
+
+    /**
+     * Drops the cached surface so the next frame re-bakes it. Used when a
+     * picture finishes decoding or is removed.
+     */
+    function invalidateField() {
+      fieldPicture = null;
+      fieldTheme = null;
+      resize();
+    }
+    repaintRef.current = invalidateField;
     /** tile key -> timestamp (ms) when the snake last crossed it. */
     const trail = new Map<number, number>();
 
@@ -471,7 +534,8 @@ export function GameCanvas({
         bounds.width === width &&
         bounds.height === height &&
         field &&
-        fieldTheme?.id === theme.id
+        fieldTheme?.id === theme.id &&
+        fieldPicture === pictureRef.current
       ) {
         paint();
         return;
@@ -483,8 +547,16 @@ export function GameCanvas({
       canvas.height = Math.max(1, Math.round(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      field = makeField(Math.max(1, width), Math.max(1, height), dpr, theme);
+      field = makeField(
+        Math.max(1, width),
+        Math.max(1, height),
+        dpr,
+        theme,
+        pictureRef.current,
+        fitRef.current,
+      );
       fieldTheme = theme;
+      fieldPicture = pictureRef.current;
       paint();
     }
 
@@ -543,6 +615,36 @@ export function GameCanvas({
     themeRef.current = backgroundTheme(background);
     paintRef.current?.();
   }, [snakeColor, rainbowActive, reducedMotion, skinStyle, night, background, aura]);
+
+  /*
+   * Decoding is asynchronous, so the field is rebuilt once the picture is ready
+   * and invalidated as soon as the picture changes. Holding the old image during
+   * a swap would show the previous player's board for a frame.
+   */
+  useEffect(() => {
+    const url = customBackground?.dataUrl ?? null;
+    if (url === pictureUrlRef.current) return;
+    pictureUrlRef.current = url;
+    fitRef.current = customBackground?.fit ?? "cover";
+    if (!url) {
+      pictureRef.current = null;
+      repaintRef.current?.();
+      return;
+    }
+    const image = new Image();
+    image.onload = () => {
+      // A newer selection may have landed while this one decoded.
+      if (pictureUrlRef.current !== url) return;
+      pictureRef.current = image;
+      repaintRef.current?.();
+    };
+    image.onerror = () => {
+      if (pictureUrlRef.current !== url) return;
+      pictureRef.current = null;
+      repaintRef.current?.();
+    };
+    image.src = url;
+  }, [customBackground]);
 
   useEffect(() => {
     syncLoopRef.current?.(phase);

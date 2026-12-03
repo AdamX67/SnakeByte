@@ -29,6 +29,11 @@ import {
   type ColorNameKey,
   type LanguageCode,
 } from "./game/i18n";
+import type { CustomBackground } from "./game/customBackground";
+import {
+  CUSTOM_BACKGROUND_ID,
+  prepareCustomBackground,
+} from "./game/customBackground";
 import {
   clearScores,
   cleanupLegacyRemoteData,
@@ -45,6 +50,11 @@ import {
   readScores,
   readSetting,
   readPanelTab,
+  readCustomBackground,
+  readBackgroundChoice,
+  saveCustomBackground,
+  saveBackgroundChoice,
+  type BackgroundChoice,
   readProgress,
   readSnakeColor,
   readTheme,
@@ -224,6 +234,17 @@ export default function App() {
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const progressRef = useRef(progress);
   const [tab, setTab] = useState<PanelTab>(readPanelTab);
+  /*
+   * The board's background is deliberately separate from `progress`. Presets are
+   * earned and sync with the account; an uploaded picture is device-local and up
+   * to 80 000 characters, so folding it into the save record would bloat every
+   * sync push and let another device overwrite it.
+   */
+  const [customBackground, setCustomBackground] =
+    useState<CustomBackground | null>(readCustomBackground);
+  const [backgroundChoice, setBackgroundChoice] =
+    useState<BackgroundChoice>(readBackgroundChoice);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("play");
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
   // A refusal must not look like a success: the same banner carries both.
@@ -1277,6 +1298,61 @@ export default function App() {
     focusScreen();
   }, [audio, commitProgress, applySnakeColor, game, showMenuNotice, focusScreen, t]);
 
+  /**
+   * Equipping a preset also clears the picture choice, so the two can never
+   * disagree about what the board is showing.
+   */
+  const equipPresetBackground = useCallback(
+    (id: BackgroundId) => {
+      equipBackgroundChoice(id);
+      setBackgroundChoice(id);
+      saveBackgroundChoice(id);
+    },
+    [equipBackgroundChoice],
+  );
+
+  const equipCustomBackground = useCallback(() => {
+    if (!customBackground) return;
+    // A picture is not a purchase, so it does not grant a preset. Marking the
+    // choice is enough; the closet keeps the earned presets untouched.
+    setBackgroundChoice(CUSTOM_BACKGROUND_ID);
+    saveBackgroundChoice(CUSTOM_BACKGROUND_ID);
+  }, [customBackground]);
+
+  const uploadBackground = useCallback(
+    async (file: File) => {
+      const result = await prepareCustomBackground(file);
+      if (!result.ok) {
+        setUploadNotice(
+          result.reason === "type"
+            ? t.menu.uploadBackgroundBadType
+            : result.reason === "size"
+              ? t.menu.uploadBackgroundTooBig
+              : t.menu.uploadBackgroundFailed,
+        );
+        return;
+      }
+      setCustomBackground(result.value);
+      const saved = saveCustomBackground(result.value);
+      setUploadNotice(saved ? null : t.menu.uploadBackgroundFailed);
+      setBackgroundChoice(CUSTOM_BACKGROUND_ID);
+      saveBackgroundChoice(CUSTOM_BACKGROUND_ID);
+    },
+    [t],
+  );
+
+  const removeCustomBackground = useCallback(() => {
+    setCustomBackground(null);
+    saveCustomBackground(null);
+    setUploadNotice(null);
+    // Removing the picture must not leave the board pointing at nothing.
+    if (backgroundChoice === CUSTOM_BACKGROUND_ID) {
+      setBackgroundChoice(progressRef.current.equippedBackground);
+      saveBackgroundChoice(progressRef.current.equippedBackground);
+    }
+  }, [backgroundChoice]);
+
+
   const finishRunProgress = useCallback(() => {
     const skin = resolveSkin(progressRef.current.equippedSkin);
     void skin;
@@ -1693,7 +1769,10 @@ export default function App() {
     onMode: chooseMode,
     onSnakeColor: applySnakeColor,
     onEquipSkin: equipSkinAndColor,
-    onEquipBackground: equipBackgroundChoice,
+    onEquipBackground: equipPresetBackground,
+    onEquipCustomBackground: equipCustomBackground,
+    onUploadBackground: (file: File) => void uploadBackground(file),
+    onRemoveCustomBackground: removeCustomBackground,
     onTogglePowerUp: togglePower,
     onEquipAura: equipAuraChoice,
     onBuy: buyItem,
@@ -2112,7 +2191,16 @@ export default function App() {
                       rainbowActive={egg?.kind === "rainbow"}
                       night={nightmareOn}
                       skinStyle={activeSkin.style}
-                      background={progress.equippedBackground}
+                      background={
+                        backgroundChoice === CUSTOM_BACKGROUND_ID
+                          ? progress.equippedBackground
+                          : backgroundChoice
+                      }
+                      customBackground={
+                        backgroundChoice === CUSTOM_BACKGROUND_ID
+                          ? customBackground
+                          : null
+                      }
                       aura={progress.equippedAura}
                     />
                   )}
@@ -2333,6 +2421,9 @@ export default function App() {
               tab={tab}
               settingsSection={settingsSection}
               onSectionChange={setSettingsSection}
+              customBackground={customBackground}
+              customBackgroundActive={backgroundChoice === CUSTOM_BACKGROUND_ID}
+              uploadNotice={uploadNotice}
               onTab={changeTab}
               progress={progress}
               mode={view.mode}
