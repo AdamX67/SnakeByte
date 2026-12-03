@@ -15,6 +15,10 @@ import {
   customColorUnlocked,
   ownsSkinColor,
 } from "../game/progress";
+import {
+  CUSTOM_BACKGROUND_ACCEPT,
+  type CustomBackground,
+} from "../game/customBackground";
 import { AccountPanel, type AccountStatus } from "./AccountPanel";
 import {
   ACHIEVEMENTS,
@@ -42,6 +46,10 @@ export type MenuHandlers = {
   /** `skin` may be undefined when the player picks a raw swatch. */
   onEquipSkin: (skinId: string, color: string) => void;
   onEquipBackground: (id: BackgroundId) => void;
+  /** Equip the player's own uploaded picture. */
+  onEquipCustomBackground: () => void;
+  onUploadBackground: (file: File) => void;
+  onRemoveCustomBackground: () => void;
   onTogglePowerUp: (id: PowerUpId) => void;
   onEquipAura: (id: AuraId) => void;
   onBuy: (
@@ -176,6 +184,9 @@ export function SidePanel({
   accountMessage,
   isAdmin,
   showAdmin,
+  customBackground = null,
+  customBackgroundActive = false,
+  uploadNotice = null,
   settingsSection: controlledSection,
   onSectionChange,
   adminSlot,
@@ -201,6 +212,10 @@ export function SidePanel({
   accountMessage: string | null;
   isAdmin: boolean;
   showAdmin: boolean;
+  /** The uploaded picture, if any, and whether it is currently equipped. */
+  customBackground?: CustomBackground | null;
+  customBackgroundActive?: boolean;
+  uploadNotice?: string | null;
   /** Which Settings section to show; omit to let the panel manage it. */
   settingsSection?: SettingsSection;
   onSectionChange?: (section: SettingsSection) => void;
@@ -961,6 +976,70 @@ export function SidePanel({
                     </button>
                   );
                 })}
+              </div>
+
+              {/*
+                Own pictures. Free and unlimited to try, because the presets are
+                already the thing worth earning — charging here would only make
+                the feature feel like a trap. The picture stays on this device;
+                the note under the button says so rather than surprising anyone
+                who signs in on a second device.
+              */}
+              <div className="bg-upload" data-testid="bg-upload">
+                <div className="bg-upload-head">
+                  <strong>{t.menu.uploadBackgroundTitle}</strong>
+                  <p>{t.menu.uploadBackgroundBody}</p>
+                </div>
+                <div className="bg-upload-actions">
+                  <label className="bg-upload-button">
+                    <input
+                      type="file"
+                      accept={CUSTOM_BACKGROUND_ACCEPT}
+                      data-testid="bg-upload-input"
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        // Reset so choosing the same file twice still fires.
+                        event.currentTarget.value = "";
+                        if (file) handlers.onUploadBackground(file);
+                      }}
+                    />
+                    <Icon name="image" size={14} />
+                    {t.menu.uploadBackgroundCta}
+                  </label>
+                  {customBackground && (
+                    <>
+                      <button
+                        type="button"
+                        className={`bg-card bg-custom ${customBackgroundActive ? "selected" : ""}`}
+                        aria-pressed={customBackgroundActive}
+                        aria-label={t.menu.equipAria(t.menu.uploadBackgroundTitle)}
+                        data-testid="closet-bg-custom"
+                        onClick={handlers.onEquipCustomBackground}
+                      >
+                        <span
+                          className="mini-field mini-custom"
+                          aria-hidden="true"
+                          style={{ backgroundImage: `url(${customBackground.dataUrl})` }}
+                        />
+                        <span>{t.menu.customBackgroundLabel}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="bg-upload-remove"
+                        data-testid="bg-upload-remove"
+                        onClick={handlers.onRemoveCustomBackground}
+                      >
+                        <Icon name="trash" size={13} />
+                        {t.menu.removeBackground}
+                      </button>
+                    </>
+                  )}
+                </div>
+                {uploadNotice && (
+                  <p className="bg-upload-notice" role="status" data-testid="bg-upload-notice">
+                    {uploadNotice}
+                  </p>
+                )}
               </div>
             </fieldset>
 

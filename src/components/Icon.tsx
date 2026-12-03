@@ -33,6 +33,8 @@ export type IconName =
   | "eye"
   | "eyeOff"
   | "lock"
+  | "image"
+  | "trash"
   | "timer";
 
 type IconProps = {
@@ -72,6 +74,24 @@ export function Icon({ name, size = 18, className = "" }: IconProps) {
         />
         <path fill="#f57362" d="M3 5h4v1h3V5h3v2h1v4h-2v2H5v-1H3v-2H2V7h1z" />
         <path fill="#ffd0a1" d="M4 6h3v2H5v2H3V7h1z" />
+      </svg>
+    );
+  if (name === "image")
+    return (
+      <svg {...common} viewBox="0 0 16 16" shapeRendering="crispEdges">
+        <path
+          d="M1 2h14v12H1zm1 1v8l4-4 3 3 2-2 3 3V3zM3 4h2v2H3z"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  if (name === "trash")
+    return (
+      <svg {...common} viewBox="0 0 16 16" shapeRendering="crispEdges">
+        <path
+          d="M5 1h6v2h3v2H2V3h3zM3 6h10l-1 9H4zM6 8v5h1V8zm3 0v5h1V8z"
+          fill="currentColor"
+        />
       </svg>
     );
   if (name === "trophy")

@@ -6,7 +6,18 @@ import {
   type LanguageCode,
 } from "./i18n";
 import { DEFAULT_SNAKE_COLOR, normalizeSnakeColor } from "./snakeColor";
-import { defaultProgress, normalizeProgress, type Progress } from "./progress";
+import {
+  backgroundById,
+  defaultProgress,
+  normalizeProgress,
+  type BackgroundId,
+  type Progress,
+} from "./progress";
+import {
+  CUSTOM_BACKGROUND_ID,
+  normalizeCustomBackground,
+  type CustomBackground,
+} from "./customBackground";
 import {
   DEFAULT_GAME_RULES,
   expectedRunScore,
@@ -24,6 +35,14 @@ const LANGUAGE_KEY = "language";
 const CHAT_NICK_KEY = "chatNick";
 const CHAT_OPEN_KEY = "chatOpen";
 const PROGRESS_KEY = "progress";
+/**
+ * Uploaded pictures live beside progress, never inside it. They are device-local
+ * by design: the account sync merges whole save records and a picture would make
+ * every push huge and let another device overwrite it.
+ */
+const CUSTOM_BACKGROUND_KEY = "customBackground";
+/** Which preset or picture is equipped. Also device-local, for the same reason. */
+const BACKGROUND_CHOICE_KEY = "backgroundChoice";
 const PANEL_TAB_KEY = "panelTab";
 const CHAT_CHANNEL_KEY = "chatChannel";
 const LEGACY_NETWORK_KEYS = ["liveEntries", "liveProfile", "best"];
@@ -177,6 +196,50 @@ export function readProgress(): Progress {
   return normalizeProgress(readSetting<unknown>(PROGRESS_KEY, defaultProgress()));
 }
 
+/** The uploaded picture, already validated, or null when there is none. */
+export function readCustomBackground(): CustomBackground | null {
+  return normalizeCustomBackground(
+    readSetting<unknown>(CUSTOM_BACKGROUND_KEY, null),
+  );
+}
+
+export function saveCustomBackground(value: CustomBackground | null): boolean {
+  if (!isPersistenceTrusted()) return false;
+  try {
+    if (value === null) {
+      localStorage.removeItem(PREFIX + CUSTOM_BACKGROUND_KEY);
+      return true;
+    }
+    const normalized = normalizeCustomBackground(value);
+    if (!normalized) return false;
+    localStorage.setItem(
+      PREFIX + CUSTOM_BACKGROUND_KEY,
+      JSON.stringify(normalized),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What the board is showing. Stored separately from `Progress` so that
+ * equipping a picture never has to touch — or be overwritten by — the synced
+ * save record. Unknown values fall back to the default preset.
+ */
+export function readBackgroundChoice(): BackgroundChoice {
+  const raw = readSetting<unknown>(BACKGROUND_CHOICE_KEY, null);
+  if (raw === CUSTOM_BACKGROUND_ID) return CUSTOM_BACKGROUND_ID;
+  if (typeof raw === "string" && backgroundById(raw)) {
+    return raw as BackgroundId;
+  }
+  return "forest";
+}
+
+export function saveBackgroundChoice(value: BackgroundChoice) {
+  saveSetting(BACKGROUND_CHOICE_KEY, value);
+}
+
 export function saveProgress(value: Progress): boolean {
   if (!isPersistenceTrusted()) return false;
   try {
@@ -189,6 +252,9 @@ export function saveProgress(value: Progress): boolean {
     return false;
   }
 }
+
+/** A preset id, or the id standing for the player's own uploaded picture. */
+export type BackgroundChoice = BackgroundId | typeof CUSTOM_BACKGROUND_ID;
 
 export type PanelTab = "levels" | "shop" | "closet" | "settings";
 export const PANEL_TABS: readonly PanelTab[] = [

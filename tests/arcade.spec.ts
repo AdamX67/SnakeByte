@@ -2214,3 +2214,56 @@ test("the header account control shows who is signed in", async ({ page }) => {
   await expect(button).toContainText("adamle1104");
   await expect(button).toHaveAttribute("title", "adamle11046@gmail.com");
 });
+
+test("a player can upload a picture and play over it", async ({ page }) => {
+  await page.getByTestId("menu-tab-closet").click();
+  await expect(page.getByTestId("bg-upload")).toBeVisible();
+
+  // A real PNG, generated in the page so the file is genuinely decodable.
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ff00aa";
+    ctx.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByTestId("bg-upload-input").setInputFiles({
+    name: "board.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+
+  // The preview appears and is selected straight away: uploading is equipping.
+  const tile = page.getByTestId("closet-bg-custom");
+  await expect(tile).toBeVisible();
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+
+  // The board reports the custom background, and the picture survives a reload.
+  await page.reload();
+  await page.getByTestId("menu-tab-closet").click();
+  await expect(page.getByTestId("closet-bg-custom")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Removing it returns the board to the earned preset rather than nothing.
+  await page.getByTestId("bg-upload-remove").click();
+  await expect(page.getByTestId("closet-bg-custom")).toHaveCount(0);
+});
+
+test("a picture is refused with a reason the player can act on", async ({
+  page,
+}) => {
+  await page.getByTestId("menu-tab-closet").click();
+  await page.getByTestId("bg-upload-input").setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("not an image"),
+  });
+  await expect(page.getByTestId("bg-upload-notice")).toContainText(
+    /not supported/i,
+  );
+  await expect(page.getByTestId("closet-bg-custom")).toHaveCount(0);
+});
