@@ -4,7 +4,7 @@
 
 | Setting | Value | Meaning |
 | --- | --- | --- |
-| `allow_auto_merge` | `false` | GitHub's auto-merge feature is **not available** |
+| `allow_auto_merge` | `true` | Auto-merge is available, but see below |
 | branch protection on `main` | `enabled: false` | **No check gates a merge** |
 | required status checks | `[]` | Nothing must pass before merging |
 | merge queue | none | — |
@@ -16,6 +16,12 @@ running, including while they are failing.
 
 That is how PR #26 merged itself the moment a merge was requested: there was
 nothing to wait for, so "wait for the checks, then merge" had no effect.
+
+**Enabling `allow_auto_merge` does not change this on its own.** It was switched
+on, and a probe PR (#29) armed with `gh pr merge --auto --merge` still merged
+immediately, with `auto_merge` never appearing on the PR. Auto-merge only has
+something to wait for once a required check exists — the feature is not a
+check gate by itself.
 
 ## Turning on real auto-merge
 
@@ -92,5 +98,3 @@ gh api repos/AdamX67/SnakeByte/issues/<n>/timeline \
 ```
 
 The last command prints nothing for every PR up to #26.
-
-<!-- auto-merge probe: safe to delete -->
