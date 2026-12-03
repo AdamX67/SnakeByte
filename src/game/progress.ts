@@ -8,6 +8,23 @@
  */
 import type { Mode } from "./engine";
 import { isCustomRules, type GameRules } from "./rules";
+import {
+  ACCESSORIES,
+  CHARMS,
+  accessoryById,
+  charmById,
+  ownsAccessory,
+  ownsCharm,
+  type AccessoryId,
+  type CharmId,
+} from "./accessories";
+import {
+  MAX_LEVEL_ID,
+  recordClear,
+  settleLevel,
+  type LevelChallenge,
+  type LevelOutcome,
+} from "./challenges";
 
 /* ------------------------------------------------------------------ levels */
 
@@ -235,6 +252,12 @@ export type Progress = {
   ownedSkins: string[];
   /** The custom colour well is bought once; absent means not owned. */
   customColorOwned?: boolean;
+  /** Level ids cleared, so the map knows what is open and what has paid out. */
+  clearedLevels: number[];
+  ownedAccessories: AccessoryId[];
+  ownedCharms: CharmId[];
+  equippedAccessory: AccessoryId;
+  equippedCharm: CharmId;
   ownedBackgrounds: BackgroundId[];
   ownedPowerUps: PowerUpId[];
   ownedAuras: AuraId[];
@@ -269,6 +292,11 @@ export function defaultProgress(): Progress {
     },
     ownedSkins: SKINS.filter((skin) => skin.starter).map((skin) => skin.id),
     customColorOwned: false,
+    clearedLevels: [],
+    ownedAccessories: ACCESSORIES.filter((item) => item.starter).map((item) => item.id),
+    ownedCharms: CHARMS.filter((item) => item.starter).map((item) => item.id),
+    equippedAccessory: "none",
+    equippedCharm: "none",
     ownedBackgrounds: BACKGROUNDS.filter((bg) => bg.starter).map((bg) => bg.id),
     ownedPowerUps: [],
     ownedAuras: AURAS.filter((aura) => aura.starter).map((aura) => aura.id),
@@ -357,9 +385,66 @@ export function normalizeProgress(value: unknown): Progress {
       ].slice(0, MAX_EQUIPPED_POWER_UPS) as PowerUpId[])
     : [];
 
+  /*
+   * Level clears. Only real level ids survive, deduplicated and sorted, so a
+   * hand-edited save cannot claim id 999 for a payout that does not exist.
+   */
+  const clearedLevels = Array.isArray(raw.clearedLevels)
+    ? [
+        ...new Set(
+          raw.clearedLevels.filter(
+            (id): id is number =>
+              typeof id === "number" &&
+              Number.isInteger(id) &&
+              id >= 1 &&
+              id <= MAX_LEVEL_ID,
+          ),
+        ),
+      ].sort((a, b) => a - b)
+    : [];
+  const ownedAccessories = Array.isArray(raw.ownedAccessories)
+    ? ([
+        ...new Set(
+          raw.ownedAccessories.filter(
+            (id) => typeof id === "string" && accessoryById(id),
+          ),
+        ),
+      ] as AccessoryId[])
+    : [];
+  for (const item of ACCESSORIES)
+    if (item.starter && !ownedAccessories.includes(item.id)) ownedAccessories.push(item.id);
+  const ownedCharms = Array.isArray(raw.ownedCharms)
+    ? ([
+        ...new Set(
+          raw.ownedCharms.filter(
+            (id) => typeof id === "string" && charmById(id),
+          ),
+        ),
+      ] as CharmId[])
+    : [];
+  for (const item of CHARMS)
+    if (item.starter && !ownedCharms.includes(item.id)) ownedCharms.push(item.id);
+  const equippedAccessory =
+    typeof raw.equippedAccessory === "string" &&
+    accessoryById(raw.equippedAccessory) &&
+    ownedAccessories.includes(raw.equippedAccessory as AccessoryId)
+      ? (raw.equippedAccessory as AccessoryId)
+      : "none";
+  const equippedCharm =
+    typeof raw.equippedCharm === "string" &&
+    charmById(raw.equippedCharm) &&
+    ownedCharms.includes(raw.equippedCharm as CharmId)
+      ? (raw.equippedCharm as CharmId)
+      : "none";
+
   return {
     xp: num(raw.xp, 0, 50_000_000, 0),
     coins: num(raw.coins, 0, 50_000_000, 0),
+    clearedLevels,
+    ownedAccessories,
+    ownedCharms,
+    equippedAccessory,
+    equippedCharm,
     stats: {
       runs: num(rawStats.runs, 0, 1_000_000, 0),
       apples: num(rawStats.apples, 0, 50_000_000, 0),
@@ -483,7 +568,9 @@ export type PurchaseKind =
   | "background"
   | "powerUp"
   | "aura"
-  | "customColor";
+  | "customColor"
+  | "accessory"
+  | "charm";
 
 /** Buys a shop item and adds it to the closet inventory. */
 export function purchase(progress: Progress, kind: PurchaseKind, id: string): PurchaseResult {
@@ -503,7 +590,11 @@ export function purchase(progress: Progress, kind: PurchaseKind, id: string): Pu
         ? BACKGROUNDS.find((item) => item.id === id)
         : kind === "aura"
           ? AURAS.find((item) => item.id === id)
-          : POWER_UPS.find((item) => item.id === id);
+          : kind === "accessory"
+            ? ACCESSORIES.find((item) => item.id === id)
+            : kind === "charm"
+              ? CHARMS.find((item) => item.id === id)
+              : POWER_UPS.find((item) => item.id === id);
   if (!catalog) return { ok: false, reason: "unknown" };
   const owned =
     kind === "skin"
@@ -512,7 +603,11 @@ export function purchase(progress: Progress, kind: PurchaseKind, id: string): Pu
         ? progress.ownedBackgrounds.includes(id as BackgroundId)
         : kind === "aura"
           ? (progress.ownedAuras ?? []).includes(id as AuraId)
-          : progress.ownedPowerUps.includes(id as PowerUpId);
+          : kind === "accessory"
+            ? ownsAccessory(progress.ownedAccessories, id as AccessoryId)
+            : kind === "charm"
+              ? ownsCharm(progress.ownedCharms, id as CharmId)
+              : progress.ownedPowerUps.includes(id as PowerUpId);
   if (owned) return { ok: false, reason: "owned" };
   if (progress.coins < catalog.price) return { ok: false, reason: "coins" };
   const next: Progress = {
@@ -531,6 +626,14 @@ export function purchase(progress: Progress, kind: PurchaseKind, id: string): Pu
       kind === "aura"
         ? [...(progress.ownedAuras ?? ["none"]), id as AuraId]
         : (progress.ownedAuras ?? ["none"]),
+    ownedAccessories:
+      kind === "accessory"
+        ? [...(progress.ownedAccessories ?? []), id as AccessoryId]
+        : (progress.ownedAccessories ?? []),
+    ownedCharms:
+      kind === "charm"
+        ? [...(progress.ownedCharms ?? []), id as CharmId]
+        : (progress.ownedCharms ?? []),
   };
   return { ok: true, next };
 }
@@ -580,6 +683,53 @@ export function equipSkin(progress: Progress, id: string): Progress {
 export function equipAura(progress: Progress, id: AuraId): Progress {
   if (!(progress.ownedAuras ?? ["none"]).includes(id)) return progress;
   return { ...progress, equippedAura: id };
+}
+
+/**
+ * Pays out a finished level.
+ *
+ * Two separate guards, because they protect different things: `settleLevel`
+ * decides the rate (first clear vs replay vs nothing), while `recordClear` is
+ * what makes a level "already cleared" next time. Both are pure, and the pair is
+ * what stops a double-payout — a second settle for the same level sees the id in
+ * `clearedLevels` and pays only the replay rate.
+ */
+export function applyLevelResult(
+  progress: Progress,
+  level: LevelChallenge,
+  won: boolean,
+): { next: Progress; outcome: LevelOutcome } {
+  const alreadyCleared = progress.clearedLevels.includes(level.id);
+  const outcome = settleLevel(level, won, alreadyCleared);
+  const next: Progress = {
+    ...progress,
+    coins: Math.min(50_000_000, progress.coins + outcome.coins),
+    clearedLevels: won
+      ? recordClear(progress.clearedLevels, level.id)
+      : progress.clearedLevels,
+  };
+  return { next, outcome };
+}
+
+/** Wears an accessory the player owns. Unowned requests change nothing. */
+export function equipAccessory(
+  progress: Progress,
+  id: AccessoryId,
+): Progress {
+  if (!ownsAccessory(progress.ownedAccessories, id)) return progress;
+  return { ...progress, equippedAccessory: id };
+}
+
+/**
+ * Equips the single charm slot.
+ *
+ * Passing `"none"` clears it. There is exactly one slot on purpose: charms are
+ * mechanical, and letting several stack would let a player remove the challenge
+ * a level was built around.
+ */
+export function equipCharm(progress: Progress, id: CharmId): Progress {
+  if (!ownsCharm(progress.ownedCharms, id)) return progress;
+  return { ...progress, equippedCharm: id };
 }
 
 export function equipBackground(progress: Progress, id: BackgroundId): Progress {

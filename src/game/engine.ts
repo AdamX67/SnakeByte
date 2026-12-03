@@ -68,6 +68,12 @@ export type GameView = {
   wallHits: number;
   /** Milliseconds this run has stayed alive (paused time excluded). */
   survivedMs: number;
+  /** Clock left on a level challenge, or 0 for free play. */
+  clockLeftMs: number;
+  /** Apples counted toward the objective, after any charm bonus. */
+  challengeApples: number;
+  /** Revives the equipped charm has left for this run. */
+  revives: number;
 };
 export type Particle = Point & {
   vx: number;
@@ -118,20 +124,77 @@ export class SnakeEngine {
   constructor(mode: Mode = "easy", rules: GameRules = DEFAULT_GAME_RULES) {
     this.mode = mode;
     this.rules = normalizeGameRules(rules);
+    this.speedRampPercent = this.rules.speedRampPercent;
     this.resetBoard();
   }
 
-  /**
-   * Multiplier applied on top of the rule-set speed. Nightmare Mode sets a
-   * large factor; everything else leaves it at 1.
-   */
+  /** Multiplier applied on top of the rule-set speed. */
   speedScale = 1;
+
+  /** The active speed ramp; a charm may halve it. */
+  speedRampPercent: number;
+
+  /*
+   * ------------------------------------------------ challenge (level) layer
+   *
+   * A level adds a clock and a target on top of an ordinary run. It is kept as
+   * plain optional fields rather than a second engine so free play and levels
+   * share one code path; when `challenge` is null every branch below is a no-op
+   * and the cabinet behaves exactly as before.
+   */
+
+  /** Milliseconds allowed, or 0 for no clock. */
+  challengeClockMs = 0;
+  /** Milliseconds of the clock already used. */
+  challengeUsedMs = 0;
+  /** Extra apples credited per pickup (the `applesCount` charm). */
+  appleCredits = 1;
+  /** Extra tiles of reach around the food (the `widerApples` charm). */
+  appleRadius = 0;
+  /** Fatal collisions still forgiven this run (the `oneRevive` charm). */
+  revivesLeft = 0;
+
+  /** Fills the challenge fields and restarts the board. */
+  setChallenge(config: {
+    clockMs: number;
+    appleCredits?: number;
+    appleRadius?: number;
+    revives?: number;
+  }) {
+    this.challengeClockMs = Math.max(0, Math.round(config.clockMs));
+    this.challengeUsedMs = 0;
+    this.appleCredits = Math.max(1, Math.round(config.appleCredits ?? 1));
+    this.appleRadius = Math.max(0, Math.round(config.appleRadius ?? 0));
+    this.revivesLeft = Math.max(0, Math.round(config.revives ?? 0));
+    this.ready();
+  }
+
+  /** Clears the challenge layer, returning the engine to free play. */
+  clearChallenge() {
+    this.challengeClockMs = 0;
+    this.challengeUsedMs = 0;
+    this.appleCredits = 1;
+    this.appleRadius = 0;
+    this.revivesLeft = 0;
+  }
+
+  /** Clock remaining, in milliseconds. Zero when there is no challenge clock. */
+  get challengeRemainingMs() {
+    if (!this.challengeClockMs) return 0;
+    return Math.max(0, this.challengeClockMs - this.challengeUsedMs);
+  }
+
+  /** Apples counted for an objective, after the charm multiplier. */
+  get challengeApples() {
+    return this.apples * this.appleCredits;
+  }
 
   get interval() {
     // Speed and its ramp are entirely controlled by the active rule set.
     const base = modeSpeed(this.rules, this.mode);
     const ramp =
-      Math.floor(this.apples / 4) * (this.rules.speedRampPercent / 100);
+      Math.floor(this.apples / 4) *
+      (this.speedRampPercent / 100);
     const scaled = (base * Math.max(0.35, 1 - ramp)) / this.speedScale;
     return Math.max(24, scaled);
   }
@@ -191,6 +254,9 @@ export class SnakeEngine {
       grace: this.graceMs,
       wallHits: this.wallHits,
       survivedMs: Math.round(this.clock * 1000),
+      clockLeftMs: this.challengeRemainingMs,
+      challengeApples: this.challengeApples,
+      revives: this.revivesLeft,
     };
   }
 
@@ -287,7 +353,25 @@ export class SnakeEngine {
   /** God mode: every apple counts as golden. Local, like `invincible`. */
   forceGolden = false;
 
-  private endRun(head: Point) {
+  private endRun(head: Point, cause: "collision" | "clock" = "collision") {
+    /*
+     * The revive charm spends itself instead of ending the run: the snake is
+     * bounced to safety and keeps its length, so the player sees the same
+     * escape a forgiven wall bump gives. Only collisions can be revived — you
+     * cannot revive out of the clock running out, because the clock is the
+     * level's own objective and would otherwise be meaningless.
+     */
+    if (cause === "collision" && this.revivesLeft > 0) {
+      this.revivesLeft -= 1;
+      this.pendingGrowth = 0;
+      if (this.bounceFromCollision()) {
+        this.previous = this.snake.map((p) => ({ ...p }));
+        this.shake = Math.max(this.shake, 5);
+        this.flash = Math.max(this.flash, 0.18);
+        this.onEvent("graceEnd");
+        return;
+      }
+    }
     this.phase = "over";
     this.graceMs = 0;
     this.queue = [];
@@ -413,7 +497,10 @@ export class SnakeEngine {
     const head = this.snake[0];
     const move = vector[this.direction];
     const next = { x: head.x + move.x, y: head.y + move.y };
-    const eating = next.x === this.food.x && next.y === this.food.y;
+    const reach = this.appleRadius;
+    const eating =
+      Math.abs(next.x - this.food.x) <= reach &&
+      Math.abs(next.y - this.food.y) <= reach;
     const wallHit =
       next.x < 0 || next.y < 0 || next.x >= COLS || next.y >= ROWS;
     if (this.snake.length >= this.rules.maxLength) this.pendingGrowth = 0;
@@ -483,6 +570,16 @@ export class SnakeEngine {
     this.shake = Math.max(0, this.shake - dt * 18);
     this.flash = Math.max(0, this.flash - dt);
     if (this.phase === "playing") {
+      if (this.challengeClockMs > 0) {
+        this.challengeUsedMs += dt * 1000;
+        if (this.challengeUsedMs >= this.challengeClockMs) {
+          // Time is up. The run ends here rather than on a collision, so a
+          // harness can tell "ran out of clock" from "crashed".
+          this.challengeUsedMs = this.challengeClockMs;
+          this.endRun(this.snake[0], "clock");
+          return;
+        }
+      }
       if (this.graceMs > 0) {
         this.graceMs = Math.max(0, this.graceMs - dt * 1000);
         if (this.graceMs === 0) this.onEvent("graceEnd");
