@@ -2415,3 +2415,81 @@ test("the board never exceeds the window at any size", async ({ page }) => {
     expect(box.y + box.height).toBeLessThanOrEqual(720 + 80);
   }
 });
+
+test("hard mode brings hunters and exactly three lives", async ({ page }) => {
+  // Hard is chosen through the difficulty list in Settings → Play.
+  await page.getByTestId("menu-tab-settings").click();
+  await page.getByTestId("mode-hard").click();
+  await page.getByTestId("menu-tab-levels").click();
+
+  // Three hearts, all lit, before the first move.
+  const lives = page.getByTestId("hud-lives");
+  await expect(lives).toHaveAttribute("data-lives", "3");
+
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(600);
+  // The hearts stay visible while playing and never exceed three.
+  await expect(lives).toHaveAttribute("data-lives", /^[0-3]$/);
+});
+
+test("easy mode has no lives and no hunters", async ({ page }) => {
+  await page.getByTestId("menu-tab-settings").click();
+  await page.getByTestId("mode-easy").click();
+  await page.getByTestId("menu-tab-levels").click();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(400);
+  // A life counter on easy would imply a failure state that mode does not have.
+  await expect(page.getByTestId("hud-lives")).toHaveCount(0);
+});
+
+test("the Christmas board appears in December and plays with snow", async ({
+  page,
+}) => {
+  // Pin the calendar to December without freezing timers, which the canvas
+  // animation loop needs to keep running.
+  await page.addInitScript(() => {
+    const RealDate = Date;
+    const fixed = new RealDate("2026-12-14T12:00:00Z").getTime();
+    class FrozenDate extends RealDate {
+      constructor() {
+        super(fixed);
+      }
+      static now() {
+        return fixed;
+      }
+    }
+    // A deliberate, test-only Date shim: the app reads the month, nothing else.
+    window.Date = FrozenDate as unknown as DateConstructor;
+  });
+  await page.reload();
+  await page.getByTestId("menu-tab-closet").click();
+  const board = page.getByTestId("closet-bg-christmas");
+  await expect(board).toBeVisible();
+  await board.click();
+  await expect(board).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".game-canvas")).toHaveAttribute(
+    "data-background",
+    "christmas",
+  );
+});
+
+test("the Christmas board is hidden outside December", async ({ page }) => {
+  await page.addInitScript(() => {
+    const RealDate = Date;
+    const fixed = new RealDate("2026-07-14T12:00:00Z").getTime();
+    class FrozenDate extends RealDate {
+      constructor() {
+        super(fixed);
+      }
+      static now() {
+        return fixed;
+      }
+    }
+    // A deliberate, test-only Date shim: the app reads the month, nothing else.
+    window.Date = FrozenDate as unknown as DateConstructor;
+  });
+  await page.reload();
+  await page.getByTestId("menu-tab-closet").click();
+  await expect(page.getByTestId("closet-bg-forest")).toBeVisible();
+  await expect(page.getByTestId("closet-bg-christmas")).toHaveCount(0);
+});

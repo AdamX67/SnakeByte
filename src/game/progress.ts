@@ -152,12 +152,21 @@ export type BackgroundId =
   | "candy"
   | "borealis"
   | "lava"
-  | "circuit";
+  | "circuit"
+  | "christmas";
 
 export type Background = {
   id: BackgroundId;
   price: number;
   starter?: boolean;
+  /**
+   * Only offered and owned during a set month (0-based, like `Date.getMonth`).
+   * Seasonal boards are free: they are a reason to open the game that month,
+   * not something to buy.
+   */
+  seasonal?: boolean;
+  /** Months the board is available, 0 = January. Absent means all year. */
+  months?: readonly number[];
 };
 
 export const BACKGROUNDS: readonly Background[] = [
@@ -169,6 +178,11 @@ export const BACKGROUNDS: readonly Background[] = [
   { id: "borealis", price: 700 },
   { id: "lava", price: 880 },
   { id: "circuit", price: 1100 },
+  /*
+   * Free, and only for December. A seasonal board that costs coins would be
+   * pointless — it is the reason to open the game this month, not a purchase.
+   */
+  { id: "christmas", price: 0, seasonal: true, months: [11] },
 ] as const;
 
 /**
@@ -215,6 +229,51 @@ export type ShopItemId = string;
 
 export function skinById(id: string): Skin | undefined {
   return SKINS.find((skin) => skin.id === id);
+}
+
+/**
+ * Whether a seasonal board is in season.
+ *
+ * `month` is injectable so the rules are testable at any date, and so a future
+ * "preview next season" toggle would not need a second code path. Absent months
+ * means all year; a non-seasonal board is always available.
+ */
+export function backgroundAvailable(bg: Background, month: number): boolean {
+  if (!bg.seasonal) return true;
+  if (!bg.months || !bg.months.length) return true;
+  return bg.months.includes(month);
+}
+
+/**
+ * Grants any seasonal board that is in season.
+ *
+ * Kept out of `normalizeProgress` on purpose: a validator must describe what it
+ * was given, never add inventory of its own. This runs once when the app loads,
+ * so the grant is visible in the save from then on — and ownership is *kept*
+ * afterwards, because taking a board back in January would punish the player for
+ * having enjoyed it.
+ */
+export function grantSeasonalBackgrounds(
+  progress: Progress,
+  month: number,
+): Progress {
+  const granted = [...progress.ownedBackgrounds];
+  for (const bg of BACKGROUNDS) {
+    if (
+      bg.seasonal &&
+      backgroundAvailable(bg, month) &&
+      !granted.includes(bg.id)
+    )
+      granted.push(bg.id);
+  }
+  return granted.length === progress.ownedBackgrounds.length
+    ? progress
+    : { ...progress, ownedBackgrounds: granted };
+}
+
+/** The boards a player can see right now. */
+export function backgroundsForMonth(month: number): Background[] {
+  return BACKGROUNDS.filter((bg) => backgroundAvailable(bg, month));
 }
 
 export function backgroundById(id: string): Background | undefined {

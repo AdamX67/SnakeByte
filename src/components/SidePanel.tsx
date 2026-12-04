@@ -22,6 +22,7 @@ import {
 } from "../game/customBackground";
 import type { LevelChallenge } from "../game/challenges";
 import { DISPLAY_SIZES, type DisplaySize } from "../game/display";
+import { backgroundAvailable } from "../game/progress";
 import {
   ACCESSORIES,
   CHARMS,
@@ -124,6 +125,8 @@ function backgroundName(t: ReturnType<typeof useI18n>["t"], id: string) {
       return t.menu.backgroundSunset;
     case "candy":
       return t.menu.backgroundCandy;
+    case "christmas":
+      return t.menu.backgroundChristmas;
     case "borealis":
       return t.menu.backgroundBorealis;
     case "lava":
@@ -269,6 +272,9 @@ export function SidePanel({
   const section: SettingsSection =
     settingsSection === "admin" && !isAdmin ? "play" : settingsSection;
 
+  // Seasonal boards come and go with the calendar, so the list is filtered by
+  // the month rather than by ownership.
+  const month = new Date().getMonth();
   const tabLabels: Record<PanelTab, string> = {
     levels: t.menu.tabs.levels,
     shop: t.menu.tabs.shop,
@@ -715,7 +721,7 @@ export function SidePanel({
 
             <h3 className="shop-group-title">{t.menu.shopBackgrounds}</h3>
             <ul className="shop-list shop-grid" data-testid="shop-backgrounds">
-              {BACKGROUNDS.map((bg) => {
+              {BACKGROUNDS.filter((bg) => backgroundAvailable(bg, month)).map((bg) => {
                 const owned = progress.ownedBackgrounds.includes(bg.id);
                 const equipped = progress.equippedBackground === bg.id;
                 const affordable = progress.coins >= bg.price;
@@ -1102,7 +1108,7 @@ export function SidePanel({
             <fieldset className="closet-group">
               <legend>{t.menu.closetBackgroundLegend}</legend>
               <div className="bg-grid" data-testid="closet-backgrounds">
-                {BACKGROUNDS.map((bg) => {
+                {BACKGROUNDS.filter((bg) => backgroundAvailable(bg, month)).map((bg) => {
                   const owned = progress.ownedBackgrounds.includes(bg.id);
                   const selected = progress.equippedBackground === bg.id;
                   return (
@@ -1680,6 +1686,7 @@ function ModeList({
             tabIndex={mode === key ? 0 : -1}
             className={`mode-option ${mode === key ? "selected" : ""}`}
             aria-label={t.side.difficultyOptionAria(modeCopy.label)}
+            data-testid={`mode-${key}`}
             onClick={() => onMode(key)}
             onKeyDown={(event) => {
               if (

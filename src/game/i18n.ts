@@ -142,6 +142,9 @@ export type Translations = {
     savedNormally: string;
   };
   hud: {
+    lives: (count: number) => string;
+    livesLabel: string;
+    lastLife: string;
     cabinetAria: string;
     screenAria: string;
     money: string;
@@ -553,6 +556,7 @@ export type Translations = {
     backgroundBorealis: string;
     backgroundLava: string;
     backgroundCircuit: string;
+    backgroundChristmas: string;
     powerExtraGrace: string;
     powerExtraGraceNote: string;
     powerHeadStart: string;
@@ -668,6 +672,9 @@ const en: Translations = {
     savedNormally: "New runs in this session will be saved normally.",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "Lives",
+    lastLife: "Last life!",
     cabinetAria: "Snakebyte arcade cabinet",
     screenAria: "Snakebyte game screen",
     money: "Money",
@@ -1185,6 +1192,7 @@ const en: Translations = {
     backgroundBorealis: "Borealis",
     backgroundLava: "Lava",
     backgroundCircuit: "Circuit",
+    backgroundChristmas: "Christmas",
     powerExtraGrace: "Extra Grace",
     powerExtraGraceNote: "Adds 0.6s of recoverable wall grace.",
     powerHeadStart: "Head Start",
@@ -1353,6 +1361,9 @@ const zhTW: Translations = {
     savedNormally: "本次遊玩的新紀錄將正常儲存。",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "生命",
+    lastLife: "最後一條命！",
     cabinetAria: "Snakebyte 街機機台",
     screenAria: "Snakebyte 遊戲畫面",
     money: "金幣",
@@ -1867,6 +1878,7 @@ const zhTW: Translations = {
     backgroundBorealis: "極光",
     backgroundLava: "熔岩",
     backgroundCircuit: "電路",
+    backgroundChristmas: "聖誕節",
     powerExtraGrace: "額外寬容",
     powerExtraGraceNote: "增加 0.6 秒可恢復的撞牆寬容時間。",
     powerHeadStart: "搶先起步",
@@ -2035,6 +2047,9 @@ const ja: Translations = {
     savedNormally: "このセッションの新しい記録は通常通り保存されます。",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "ライフ",
+    lastLife: "ラストライフ！",
     cabinetAria: "Snakebyte アーケード筐体",
     screenAria: "Snakebyte ゲーム画面",
     money: "コイン",
@@ -2549,6 +2564,7 @@ const ja: Translations = {
     backgroundBorealis: "オーロラ",
     backgroundLava: "溶岩",
     backgroundCircuit: "回路",
+    backgroundChristmas: "クリスマス",
     powerExtraGrace: "追加グレース",
     powerExtraGraceNote: "壁際の猶予が 0.6 秒増える。",
     powerHeadStart: "ヘッドスタート",
@@ -2717,6 +2733,9 @@ const ko: Translations = {
     savedNormally: "이번 세션의 새 기록은 정상적으로 저장됩니다.",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "목숨",
+    lastLife: "마지막 목숨!",
     cabinetAria: "Snakebyte 아케이드 캐비닛",
     screenAria: "Snakebyte 게임 화면",
     money: "코인",
@@ -3231,6 +3250,7 @@ const ko: Translations = {
     backgroundBorealis: "오로라",
     backgroundLava: "용암",
     backgroundCircuit: "회로",
+    backgroundChristmas: "크리스마스",
     powerExtraGrace: "추가 유예",
     powerExtraGraceNote: "벽 유예 시간이 0.6초 늘어납니다.",
     powerHeadStart: "헤드 스타트",
@@ -3399,6 +3419,9 @@ const es: Translations = {
     savedNormally: "Las nuevas partidas se guardarán con normalidad.",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "Vidas",
+    lastLife: "¡Última vida!",
     cabinetAria: "Cabina arcade Snakebyte",
     screenAria: "Pantalla de juego Snakebyte",
     money: "Monedas",
@@ -3915,6 +3938,7 @@ const es: Translations = {
     backgroundBorealis: "Aurora",
     backgroundLava: "Lava",
     backgroundCircuit: "Circuito",
+    backgroundChristmas: "Navidad",
     powerExtraGrace: "Gracia extra",
     powerExtraGraceNote: "Añade 0,6 s de margen recuperable.",
     powerHeadStart: "Ventaja inicial",
@@ -4083,6 +4107,9 @@ const fr: Translations = {
     savedNormally: "Les nouvelles parties seront enregistrées normalement.",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "Vies",
+    lastLife: "Dernière vie !",
     cabinetAria: "Borne d'arcade Snakebyte",
     screenAria: "Écran de jeu Snakebyte",
     money: "Pièces",
@@ -4599,6 +4626,7 @@ const fr: Translations = {
     backgroundBorealis: "Aurore",
     backgroundLava: "Lave",
     backgroundCircuit: "Circuit",
+    backgroundChristmas: "Noël",
     powerExtraGrace: "Grâce supplémentaire",
     powerExtraGraceNote: "Ajoute 0,6 s de marge récupérable.",
     powerHeadStart: "Départ avancé",
@@ -4767,6 +4795,9 @@ const de: Translations = {
     savedNormally: "Neue Läufe werden normal gespeichert.",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "Leben",
+    lastLife: "Letztes Leben!",
     cabinetAria: "Snakebyte Arcade-Automat",
     screenAria: "Snakebyte Spielfeld",
     money: "Münzen",
@@ -5283,6 +5314,7 @@ const de: Translations = {
     backgroundBorealis: "Polarlicht",
     backgroundLava: "Lava",
     backgroundCircuit: "Schaltkreis",
+    backgroundChristmas: "Weihnachten",
     powerExtraGrace: "Extra Gnade",
     powerExtraGraceNote: "Gibt 0,6 s zusätzliche Wandgnade.",
     powerHeadStart: "Vorsprung",
@@ -5451,6 +5483,9 @@ const pt: Translations = {
     savedNormally: "Novas partidas serão salvas normalmente.",
   },
   hud: {
+    lives: (count) => `${count} ${count === 1 ? "life" : "lives"}`,
+    livesLabel: "Vidas",
+    lastLife: "Última vida!",
     cabinetAria: "Gabinete arcade Snakebyte",
     screenAria: "Tela do jogo Snakebyte",
     money: "Moedas",
@@ -5967,6 +6002,7 @@ const pt: Translations = {
     backgroundBorealis: "Aurora",
     backgroundLava: "Lava",
     backgroundCircuit: "Circuito",
+    backgroundChristmas: "Natal",
     powerExtraGrace: "Graça extra",
     powerExtraGraceNote: "Adiciona 0,6 s de margem recuperável.",
     powerHeadStart: "Largada",

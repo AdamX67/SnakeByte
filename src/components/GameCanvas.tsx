@@ -262,6 +262,28 @@ export function GameCanvas({
       }
       ctx.drawImage(field, 0, 0, width, height);
 
+      /*
+       * Snowfall. Positions come from a hash of the flake index rather than from
+       * stored state, so the field is identical on every repaint and a resize
+       * cannot make flakes jump. Suppressed with reduced motion: falling snow is
+       * exactly the kind of continuous motion that setting exists to stop.
+       */
+      if (theme.snow && !reduced && !dark) {
+        const flakes = 46;
+        ctx.fillStyle = "#eaf4ff";
+        for (let i = 0; i < flakes; i++) {
+          const seed = i * 127.1;
+          const drift = Math.sin(seed) * 0.5 + 0.5;
+          const speed = 9 + ((i * 37) % 23);
+          const x = (drift * width + time * 7 * (0.4 + drift)) % (width + 12) - 6;
+          const y = ((seed * 13.7) % height + time * speed) % (height + 8) - 4;
+          const size = i % 7 === 0 ? 2.4 : 1.4;
+          ctx.globalAlpha = 0.28 + drift * 0.4;
+          ctx.fillRect(x, y, size, size);
+        }
+        ctx.globalAlpha = 1;
+      }
+
       // Nightmare Mode: pitch-black board with a one-second light trail.
       if (dark) {
         ctx.fillStyle = "#000000";
@@ -331,6 +353,50 @@ export function GameCanvas({
           y: (old.y + (p.y - old.y) * fraction + 0.5) * ch,
         };
       });
+
+      /*
+       * Hunters, drawn under the snake so the player's own body is never hidden
+       * by an enemy. Each is a skull-eyed blob with a slow bob, deliberately
+       * unlike the snake's clean blocks — an enemy must be recognisable in a
+       * glance, not something you learn to identify.
+       */
+      if (game.hunters.length) {
+        for (const hunter of game.hunters) {
+          const cx = (hunter.x + 0.5) * cw;
+          const cy = (hunter.y + 0.5) * ch + Math.sin(time * 4 + hunter.id) * unit * 0.05;
+          const r = unit * 0.46;
+          ctx.save();
+          // Halo, so it reads as hostile even against a busy background.
+          const halo = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 2.1);
+          halo.addColorStop(0, "rgba(255, 92, 76, 0.42)");
+          halo.addColorStop(1, "rgba(255, 92, 76, 0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#2a1113";
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#d8503f";
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Two eyes and a zigzag mouth: readable at a single tile.
+          ctx.fillStyle = "#fff3ea";
+          ctx.fillRect(cx - r * 0.44, cy - r * 0.28, r * 0.3, r * 0.3);
+          ctx.fillRect(cx + r * 0.14, cy - r * 0.28, r * 0.3, r * 0.3);
+          ctx.fillStyle = "#2a1113";
+          ctx.fillRect(cx - r * 0.36, cy - r * 0.2, r * 0.16, r * 0.16);
+          ctx.fillRect(cx + r * 0.22, cy - r * 0.2, r * 0.16, r * 0.16);
+          ctx.fillRect(cx - r * 0.5, cy + r * 0.24, r * 0.28, r * 0.16);
+          ctx.fillRect(cx - r * 0.14, cy + r * 0.3, r * 0.28, r * 0.16);
+          ctx.fillRect(cx + r * 0.22, cy + r * 0.24, r * 0.28, r * 0.16);
+          ctx.restore();
+        }
+      }
 
       // Aura: a soft additive glow painted behind the snake, then the classic
       // chunky body on top so the look stays exactly the same.
@@ -680,6 +746,11 @@ export function GameCanvas({
   useEffect(() => {
     syncLoopRef.current?.(phase);
   }, [phase]);
+
+  useEffect(() => {
+    // Hunters exist before the first frame, so the ready board must paint them.
+    paintRef.current?.();
+  }, [phase, game]);
 
   return (
     <canvas
