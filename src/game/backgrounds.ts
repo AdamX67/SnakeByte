@@ -20,6 +20,11 @@ export type BackgroundTheme = {
   scanTint: string;
   /** Optional accent band drawn across the top of the field. */
   glow: string;
+  /**
+   * Falling snow, drawn over the field. Off for every board but Christmas, and
+   * still suppressed under `prefers-reduced-motion` by the canvas.
+   */
+  snow?: boolean;
 };
 
 export const BACKGROUND_THEMES: Record<BackgroundId, BackgroundTheme> = {
@@ -92,6 +97,22 @@ export const BACKGROUND_THEMES: Record<BackgroundId, BackgroundTheme> = {
     frame: "#57e39b",
     scanTint: "#060b10",
     glow: "#8affc1",
+  },
+  /*
+   * Christmas. Deep evergreen with a warm wreath-red frame, snow speckles and a
+   * candle-gold glow band — distinct from forest (which is dark blue-green with
+   * a lime accent) so it reads as its own season rather than a retint.
+   */
+  christmas: {
+    id: "christmas",
+    base: "#0d1510",
+    tileA: "#101a13",
+    tileB: "#0b1220",
+    speckle: "#e8f3ff",
+    frame: "#c33b32",
+    scanTint: "#050d09",
+    glow: "#f5d36b",
+    snow: true,
   },
 };
 

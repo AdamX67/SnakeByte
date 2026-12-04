@@ -49,6 +49,11 @@ import {
 } from "./components/ChallengeHud";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
 import { displayClass, type DisplaySize } from "./game/display";
+import {
+  enemiesEnabled,
+  hunterCount,
+  startingLives,
+} from "./game/enemies";
 import { buildEntry, publishEntry } from "./game/leaderboard";
 import {
   CUSTOM_BACKGROUND_ID,
@@ -162,6 +167,7 @@ import {
   applyRun,
   equipAccessory,
   equipCharm,
+  grantSeasonalBackgrounds,
   defaultProgress,
   equipAura,
   equipBackground,
@@ -254,7 +260,10 @@ export default function App() {
   const [god, setGod] = useState<GodMode>(DEFAULT_GOD_MODE);
   const [globalRules, setGlobalRules] = useState<GameRules | null>(null);
   const [chatShare, setChatShare] = useState<ShareTarget>(null);
-  const [progress, setProgress] = useState(readProgress);
+  const [progress, setProgress] = useState(() =>
+    // A seasonal board arrives on load, so the player never has to hunt for it.
+    grantSeasonalBackgrounds(readProgress(), new Date().getMonth()),
+  );
   const [account, setAccount] = useState<Account | null>(null);
   /** Mirrors `account` so effects can read it without re-subscribing. */
   const accountRef = useRef<Account | null>(null);
@@ -839,6 +848,18 @@ export default function App() {
     (mode?: Mode) => {
       audio.unlock();
       setSavedRank(null);
+      // Hunters are a property of the run, so they are configured before it
+      // starts rather than added to a board already in motion.
+      const nextMode = mode ?? game.mode;
+      const nightmare = nightmareActiveRef.current;
+      if (enemiesEnabled(nextMode, nightmare)) {
+        game.setEnemies({
+          lives: startingLives(nextMode, nightmare),
+          hunters: hunterCount(nextMode, nightmare),
+        });
+      } else {
+        game.clearEnemies();
+      }
       game.start(mode);
       focusScreen();
     },
@@ -1049,6 +1070,17 @@ export default function App() {
     const active = progress.nightmareUnlocked && progress.nightmareEnabled;
     nightmareActiveRef.current = active;
     game.setSpeedScale(active ? NIGHTMARE_SPEED_FACTOR : 1);
+    // A live run keeps its hunters; only the next run picks up the new mode.
+    if (game.phase === "ready" || game.phase === "over" || game.phase === "won") {
+      if (enemiesEnabled(game.mode, active)) {
+        game.setEnemies({
+          lives: startingLives(game.mode, active),
+          hunters: hunterCount(game.mode, active),
+        });
+      } else {
+        game.clearEnemies();
+      }
+    }
     setView(game.snapshot());
   }, [game, progress.nightmareUnlocked, progress.nightmareEnabled]);
 
@@ -1497,6 +1529,14 @@ export default function App() {
   useEffect(() => {
     accountRef.current = account;
   }, [account]);
+
+  useEffect(() => {
+    const granted = grantSeasonalBackgrounds(
+      progressRef.current,
+      new Date().getMonth(),
+    );
+    if (granted !== progressRef.current) commitProgress(() => granted);
+  }, [commitProgress]);
 
   /**
    * Publishes this device's best to the shared board after a finished run.
@@ -2202,6 +2242,34 @@ export default function App() {
             >
               <div className="cabinet-hud">
                 <div className="hud-metrics">
+                  {/*
+                    Lives only exist in the modes with hunters. Showing three
+                    hearts on easy would imply a failure state that mode does
+                    not have.
+                  */}
+                  {view.lives > 0 && (
+                    <div
+                      className="hud-metric lives-metric"
+                      data-testid="hud-lives"
+                      data-lives={view.lives}
+                      aria-label={t.hud.lives(view.lives)}
+                    >
+                      <span className="lives-icons" aria-hidden="true">
+                        {Array.from({ length: 3 }, (_, index) => (
+                          <span
+                            key={index}
+                            className={`life-heart ${index < view.lives ? "alive" : "spent"}`}
+                          >
+                            <Icon name="heart" size={14} />
+                          </span>
+                        ))}
+                      </span>
+                      <div>
+                        <span className="metric-label">{t.hud.livesLabel}</span>
+                        <strong>{view.lives}</strong>
+                      </div>
+                    </div>
+                  )}
                   <div className="hud-metric">
                     <Icon name="coin" size={24} />
                     <div>

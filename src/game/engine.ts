@@ -6,6 +6,12 @@ import {
   normalizeGameRules,
   type GameRules,
 } from "./rules";
+import {
+  hunterInterval,
+  spawnHunter,
+  stepHunter,
+  type Hunter,
+} from "./enemies";
 
 export const COLS = 30;
 export const ROWS = 18;
@@ -74,6 +80,12 @@ export type GameView = {
   challengeApples: number;
   /** Revives the equipped charm has left for this run. */
   revives: number;
+  /** Lives left when the mode has hunters; 0 when it does not. */
+  lives: number;
+  /** Hunters on the board, for drawing. */
+  hunters: readonly Hunter[];
+  /** True when the run ended because the lives ran out. */
+  outOfLives: boolean;
 };
 export type Particle = Point & {
   vx: number;
@@ -153,6 +165,61 @@ export class SnakeEngine {
   appleRadius = 0;
   /** Fatal collisions still forgiven this run (the `oneRevive` charm). */
   revivesLeft = 0;
+
+  /*
+   * Hunters and lives. Both are off unless `setEnemies` is called, so easy and
+   * medium keep the original recovery rules where a run never ends in a death.
+   */
+  hunters: Hunter[] = [];
+  livesLeft = 0;
+  outOfLives = false;
+  /** Milliseconds accumulated toward the hunters' next step. */
+  private hunterClock = 0;
+  /** Extra lives granted by a charm, tracked so a reset restores the full count. */
+  private baseLives = 0;
+  /** How many hunters this run was configured with, so resets keep the count. */
+  private hunterTarget = 0;
+
+  /**
+   * Turns the hunter layer on for a mode that has enemies.
+   *
+   * `lives` of 0 disables it entirely rather than granting zero lives, because
+   * "no life system" and "no lives left" must not look the same to the caller.
+   */
+  setEnemies(config: { lives: number; hunters: number }) {
+    this.baseLives = Math.max(0, Math.round(config.lives));
+    this.livesLeft = this.baseLives;
+    this.outOfLives = false;
+    this.hunterClock = 0;
+    this.hunters = [];
+    const count = Math.max(0, Math.min(2, Math.round(config.hunters)));
+    this.hunterTarget = count;
+    for (let i = 0; i < count; i++) {
+      this.hunters.push(
+        spawnHunter(i + 1, this.snake, this.food),
+      );
+    }
+  }
+
+  clearEnemies() {
+    this.baseLives = 0;
+    this.livesLeft = 0;
+    this.outOfLives = false;
+    this.hunters = [];
+    this.hunterClock = 0;
+  }
+
+  /** Restores the run's lives without touching the charm-granted revives. */
+  private resetHunters() {
+    const count = this.hunters.length || this.hunterTarget;
+    this.livesLeft = this.baseLives;
+    this.outOfLives = false;
+    this.hunterClock = 0;
+    this.hunters = [];
+    for (let i = 0; i < count; i++) {
+      this.hunters.push(spawnHunter(i + 1, this.snake, this.food));
+    }
+  }
 
   /** Fills the challenge fields and restarts the board. */
   setChallenge(config: {
@@ -241,6 +308,9 @@ export class SnakeEngine {
       this.direction = "up";
       this.food = { x: headX, y: START_Y - 2 };
     }
+    // Every fresh board restores the full life count and puts the hunters back
+    // in the corners, so a restart is never a half-reset.
+    if (this.baseLives > 0) this.resetHunters();
   }
 
   snapshot(): GameView {
@@ -257,6 +327,9 @@ export class SnakeEngine {
       clockLeftMs: this.challengeRemainingMs,
       challengeApples: this.challengeApples,
       revives: this.revivesLeft,
+      lives: this.livesLeft,
+      hunters: this.hunters,
+      outOfLives: this.outOfLives,
     };
   }
 
@@ -352,6 +425,46 @@ export class SnakeEngine {
 
   /** God mode: every apple counts as golden. Local, like `invincible`. */
   forceGolden = false;
+
+  /**
+   * Moves every hunter once and resolves contact.
+   *
+   * A hit costs a life and re-spawns the hunters, which gives the player a clear
+   * beat to recover instead of being hit again on the next tick. The last life
+   * ends the run through the ordinary `endRun` path, so scores, records and the
+   * end screen need no special case.
+   */
+  private stepHunters() {
+    if (!this.hunters.length) return;
+    let hit = false;
+    const moved: Hunter[] = [];
+    for (const hunter of this.hunters) {
+      const result = stepHunter(hunter, this.snake, this.food);
+      if (result.hit) hit = true;
+      moved.push(result.hunter);
+    }
+    this.hunters = moved;
+
+    if (!hit) return;
+    this.shake = Math.min(12, this.shake + 7);
+    this.flash = Math.max(this.flash, 0.24);
+    const head = this.snake[0];
+    if (head) this.burst(head, ["#ff7867", "#ffd36b", "#ff4d4d"], 28, 7);
+    this.livesLeft = Math.max(0, this.livesLeft - 1);
+    if (this.livesLeft <= 0) {
+      this.outOfLives = true;
+      this.endRun(head ?? { x: 0, y: 0 });
+      return;
+    }
+    // Send the hunters back to the corners so the next few seconds are calm.
+    this.hunterClock = 0;
+    const count = this.hunterTarget;
+    this.hunters = [];
+    for (let i = 0; i < count; i++) {
+      this.hunters.push(spawnHunter(i + 1, this.snake, this.food));
+    }
+    this.onEvent("wall");
+  }
 
   private endRun(head: Point, cause: "collision" | "clock" = "collision") {
     /*
@@ -588,6 +701,19 @@ export class SnakeEngine {
       while (this.elapsed >= this.interval && this.phase === "playing") {
         this.elapsed -= this.interval;
         this.step();
+      }
+      /*
+       * Hunters move on their own, slower tick. Running them inside the snake's
+       * step loop would make their speed rise with the snake's, which is the one
+       * thing the fairness rule forbids.
+       */
+      if (this.hunters.length && this.phase === "playing") {
+        this.hunterClock += dt * 1000;
+        const interval = hunterInterval(this.interval);
+        while (this.hunterClock >= interval && this.phase === "playing") {
+          this.hunterClock -= interval;
+          this.stepHunters();
+        }
       }
     }
     for (const p of this.particles) {
