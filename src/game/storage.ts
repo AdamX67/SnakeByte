@@ -19,10 +19,6 @@ import {
   type CustomBackground,
 } from "./customBackground";
 import {
-  normalizeDisplaySize,
-  type DisplaySize,
-} from "./display";
-import {
   DEFAULT_GAME_RULES,
   expectedRunScore,
   isCustomRules,
@@ -47,8 +43,6 @@ const PROGRESS_KEY = "progress";
 const CUSTOM_BACKGROUND_KEY = "customBackground";
 /** Which preset or picture is equipped. Also device-local, for the same reason. */
 const BACKGROUND_CHOICE_KEY = "backgroundChoice";
-/** Display preference: how much of the window the cabinet takes. */
-const DISPLAY_SIZE_KEY = "displaySize";
 const PANEL_TAB_KEY = "panelTab";
 const CHAT_CHANNEL_KEY = "chatChannel";
 const LEGACY_NETWORK_KEYS = ["liveEntries", "liveProfile", "best"];
@@ -240,14 +234,6 @@ export function readBackgroundChoice(): BackgroundChoice {
     return raw as BackgroundId;
   }
   return "forest";
-}
-
-export function readDisplaySize(): DisplaySize {
-  return normalizeDisplaySize(readSetting<unknown>(DISPLAY_SIZE_KEY, null));
-}
-
-export function saveDisplaySize(value: DisplaySize) {
-  saveSetting(DISPLAY_SIZE_KEY, value);
 }
 
 export function saveBackgroundChoice(value: BackgroundChoice) {

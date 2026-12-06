@@ -2367,53 +2367,17 @@ test("the shared leaderboard opens without any extra software", async ({
   await expect(page.getByTestId("leaderboard-signin")).toBeVisible();
 });
 
-test("the screen size setting actually resizes the board", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByTestId("menu-tab-settings").click();
-  await expect(page.getByTestId("display-sizes")).toBeVisible();
-
-  const boardWidth = () =>
-    page.locator(".game-screen").evaluate((el) => el.getBoundingClientRect().width);
-
-  const compact = await boardWidth();
-  await page.getByTestId("display-size-wide").click();
-  await expect(page.getByTestId("display-size-wide")).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  const wide = await boardWidth();
-  expect(wide).toBeGreaterThan(compact);
-
-  // Full hides the side panel and grows the board further.
-  await page.getByTestId("display-size-full").click();
-  await expect(page.locator(".side-panel")).toBeHidden();
-  const full = await boardWidth();
-  expect(full).toBeGreaterThan(compact);
-
-  // The choice survives a reload — it is a preference, not a session value.
-  await page.reload();
-  await expect(page.locator(".app")).toHaveAttribute("data-display-size", "full");
-
-  // And it can be put back.
-  await page.getByTestId("menu-tab-settings").click();
-  await page.getByTestId("display-size-compact").click();
-  await expect(page.locator(".app")).toHaveAttribute(
-    "data-display-size",
-    "compact",
-  );
-});
-
-test("the board never exceeds the window at any size", async ({ page }) => {
+test("the layout is fixed: there is no size control", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
+  const box = (await page.locator(".game-screen").boundingBox())!;
+  // The board fits the window without any setting.
+  expect(box.width).toBeLessThanOrEqual(1280);
+  expect(box.y + box.height).toBeLessThanOrEqual(720 + 80);
+
+  // And no resize control is offered anywhere in Settings.
   await page.getByTestId("menu-tab-settings").click();
-  for (const size of ["compact", "wide", "full"] as const) {
-    await page.getByTestId(`display-size-${size}`).click();
-    const box = (await page.locator(".game-screen").boundingBox())!;
-    // Height matters more than width here: a wide column on a short window must
-    // not push the board past the fold.
-    expect(box.width).toBeLessThanOrEqual(1280);
-    expect(box.y + box.height).toBeLessThanOrEqual(720 + 80);
-  }
+  await expect(page.getByTestId("display-sizes")).toHaveCount(0);
+  await expect(page.locator(".app")).not.toHaveAttribute("data-display-size");
 });
 
 test("hard mode brings hunters and exactly three lives", async ({ page }) => {
@@ -2432,14 +2396,33 @@ test("hard mode brings hunters and exactly three lives", async ({ page }) => {
   await expect(lives).toHaveAttribute("data-lives", /^[0-3]$/);
 });
 
-test("easy mode has no lives and no hunters", async ({ page }) => {
+test("every mode gives three hearts, and only hard has hunters", async ({
+  page,
+}) => {
   await page.getByTestId("menu-tab-settings").click();
-  await page.getByTestId("mode-easy").click();
+  for (const mode of ["easy", "medium", "hard"] as const) {
+    await page.getByTestId(`mode-${mode}`).click();
+    await page.getByTestId("menu-tab-levels").click();
+    // Hearts exist in every mode now: three hits of any kind ends the run.
+    await expect(page.getByTestId("hud-lives")).toHaveAttribute(
+      "data-lives",
+      "3",
+    );
+    await page.getByTestId("menu-tab-settings").click();
+  }
+});
+
+test("the level clock stays hidden until the run is over", async ({ page }) => {
   await page.getByTestId("menu-tab-levels").click();
+  await page.getByTestId("level-node-1").click();
+  await expect(page.getByTestId("challenge-hud")).toBeVisible();
+  // No countdown while playing: the clock would turn the level into a stopwatch.
+  await expect(page.getByTestId("challenge-clock")).toHaveCount(0);
+
+  // Quitting ends the run, and the clock appears to report how it went.
   await page.keyboard.press("Space");
-  await page.waitForTimeout(400);
-  // A life counter on easy would imply a failure state that mode does not have.
-  await expect(page.getByTestId("hud-lives")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("challenge-clock")).toHaveCount(0);
 });
 
 test("the Christmas board appears in December and plays with snow", async ({

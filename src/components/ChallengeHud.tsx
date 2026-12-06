@@ -19,6 +19,7 @@ export function ChallengeHud({
   clockLeftMs,
   revives,
   charmName,
+  finished = false,
   onQuit,
   t,
 }: {
@@ -28,6 +29,8 @@ export function ChallengeHud({
   clockLeftMs: number;
   revives: number;
   charmName: string | null;
+  /** True once the run is over, which is the only time the clock is shown. */
+  finished?: boolean;
   onQuit: () => void;
   t: {
     applesObjective: (target: number) => string;
@@ -83,10 +86,23 @@ export function ChallengeHud({
       </div>
 
       <div className="challenge-side">
-        <span className="challenge-clock" data-testid="challenge-clock">
-          <Icon name="timer" size={13} />
-          {t.clockLabel(secondsLeft)}
-        </span>
+        {/*
+          The clock is hidden until the run ends. A visible countdown turns a
+          level into a stopwatch: players watch the number instead of the board,
+          and the last ten seconds become a panic rather than a decision. It is
+          shown only once the result is decided, when knowing the time is
+          information about how it went rather than pressure to hurry.
+        */}
+        {finished && (
+          <span
+            className="challenge-clock"
+            data-testid="challenge-clock"
+            data-finished="true"
+          >
+            <Icon name="timer" size={13} />
+            {t.clockLabel(secondsLeft)}
+          </span>
+        )}
         <span className="challenge-reward" aria-hidden="true">
           <Icon name="coin" size={10} />
           {t.levelReward(level.coins)}

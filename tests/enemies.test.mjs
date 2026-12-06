@@ -57,13 +57,14 @@ test("only hard and nightmare have enemies", () => {
   assert.equal(E.enemiesEnabled("medium", true), true);
 });
 
-test("hard and nightmare start with three lives; the rest have none", () => {
-  assert.equal(E.startingLives("hard", false), 3);
-  assert.equal(E.startingLives("easy", true), 3);
-  assert.equal(E.startingLives("easy", false), 0);
-  assert.equal(E.startingLives("medium", false), 0);
-  // Zero lives means "no life system", not "dead on arrival".
-  assert.equal(E.enemiesEnabled("medium", false), false);
+test("every mode gives three lives", () => {
+  for (const mode of ["easy", "medium", "hard"]) {
+    assert.equal(E.startingLives(mode, false), 3, mode);
+    assert.equal(E.startingLives(mode, true), 3, `${mode} nightmare`);
+  }
+  // Hearts everywhere, hunters still only where the difficulty has them.
+  assert.equal(E.enemiesEnabled("easy", false), false);
+  assert.equal(E.hunterCount("easy", false), 0);
 });
 
 test("nightmare is busier than hard", () => {
@@ -207,4 +208,72 @@ test("normalising a save never invents seasonal inventory", () => {
     equippedBackground: "forest",
   });
   assert.deepEqual(normalized.ownedBackgrounds, ["forest"]);
+});
+
+const Engine = (await load(bundling("src/game/engine.ts"))).SnakeEngine;
+
+/** Drives the snake straight into a wall with no grace, so every step collides. */
+const bump = (engine, keepGrace = false, length = 3) => {
+  if (!keepGrace) engine.graceMs = 0;
+  engine.snake = Array.from({ length }, (_, i) => ({ x: i, y: 5 }));
+  engine.previous = engine.snake.map((p) => ({ ...p }));
+  engine.queue = [];
+  engine.direction = "left";
+  engine.step();
+};
+
+test("three wall hits end the run in every mode", () => {
+  for (const mode of ["easy", "medium", "hard"]) {
+    const engine = new Engine(mode);
+    engine.setEnemies({ lives: E.startingLives(mode, false), hunters: 0 });
+    engine.start(mode);
+
+    bump(engine);
+    assert.equal(engine.snapshot().lives, 2, `${mode}: first hit`);
+    assert.equal(engine.phase, "playing");
+    bump(engine);
+    assert.equal(engine.snapshot().lives, 1, `${mode}: second hit`);
+    assert.equal(engine.phase, "playing");
+    bump(engine);
+    assert.equal(engine.snapshot().lives, 0, `${mode}: third hit`);
+    assert.equal(engine.phase, "over", `${mode}: third hit ends the run`);
+    assert.equal(engine.snapshot().outOfLives, true);
+  }
+});
+
+test("a bump during grace does not also cost a heart", () => {
+  // Otherwise one mistake would cost two lives: the hit and the escape.
+  const engine = new Engine("easy");
+  engine.setEnemies({ lives: 3, hunters: 0 });
+  engine.start("easy");
+  bump(engine);
+  assert.equal(engine.snapshot().lives, 2);
+  assert.ok(engine.graceMs > 0, "the hit grants grace");
+  bump(engine, true); // inside the grace window the hit just granted
+  assert.equal(engine.snapshot().lives, 2, "grace absorbs the second bump");
+  assert.equal(engine.phase, "playing");
+});
+
+test("with no life system the old fragment rule still applies", () => {
+  // `lives: 0` means "no hearts", not "dead on arrival". Hits then cut the tail
+  // instead, and the run ends when there is not enough snake left to cut.
+  const engine = new Engine("easy");
+  engine.setEnemies({ lives: 0, hunters: 0 });
+  engine.start("easy");
+  // Long enough that the fragment cost leaves the minimum length intact.
+  bump(engine, false, 12);
+  assert.equal(engine.snapshot().lives, 0, "no hearts to spend");
+  assert.equal(engine.phase, "playing");
+  assert.ok(engine.snake.length < 12, "the hit costs fragments instead");
+});
+
+test("a restart restores all three hearts", () => {
+  const engine = new Engine("easy");
+  engine.setEnemies({ lives: 3, hunters: 0 });
+  engine.start("easy");
+  bump(engine);
+  bump(engine);
+  assert.equal(engine.snapshot().lives, 1);
+  engine.start("easy");
+  assert.equal(engine.snapshot().lives, 3);
 });
