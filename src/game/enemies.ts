@@ -168,21 +168,24 @@ export function stepHunter(
 }
 
 /**
- * How many lives a run starts with on a given difficulty.
+ * How many lives a run starts with.
  *
- * Hard and nightmare are the two modes with enemies, and both give three. Easy
- * and medium keep the original forgiving-recovery behaviour with no life count,
- * because introducing a failure state where there was none would be a different
- * game, not a difficulty setting.
+ * **Every mode has three now.** The heart counter used to exist only where
+ * hunters did, which meant easy and medium had no failure state at all: you
+ * could hit a wall forever and only lose fragments. Three hearts everywhere is
+ * one rule to learn, and it is the rule the HUD is already showing.
  */
 export const LIVES_PER_RUN = 3;
 
+/** Whether this mode spawns hunters. Separate from whether it has lives. */
 export function enemiesEnabled(mode: string, nightmare: boolean): boolean {
   return nightmare || mode === "hard";
 }
 
 export function startingLives(mode: string, nightmare: boolean): number {
-  return enemiesEnabled(mode, nightmare) ? LIVES_PER_RUN : 0;
+  void mode;
+  void nightmare;
+  return LIVES_PER_RUN;
 }
 
 export function hunterCount(mode: string, nightmare: boolean): number {

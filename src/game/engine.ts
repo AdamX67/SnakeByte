@@ -427,6 +427,23 @@ export class SnakeEngine {
   forceGolden = false;
 
   /**
+   * Takes one heart, and ends the run when none are left.
+   *
+   * Shared by hunters and by wall/self collisions so both cost the same thing —
+   * a player should not have to learn two different failure rules for the same
+   * three hearts.
+   */
+  private spendLife(head: Point) {
+    this.livesLeft = Math.max(0, this.livesLeft - 1);
+    if (this.livesLeft <= 0) {
+      this.outOfLives = true;
+      this.endRun(head);
+      return false;
+    }
+    return true;
+  }
+
+  /**
    * Moves every hunter once and resolves contact.
    *
    * A hit costs a life and re-spawns the hunters, which gives the player a clear
@@ -450,12 +467,7 @@ export class SnakeEngine {
     this.flash = Math.max(this.flash, 0.24);
     const head = this.snake[0];
     if (head) this.burst(head, ["#ff7867", "#ffd36b", "#ff4d4d"], 28, 7);
-    this.livesLeft = Math.max(0, this.livesLeft - 1);
-    if (this.livesLeft <= 0) {
-      this.outOfLives = true;
-      this.endRun(head ?? { x: 0, y: 0 });
-      return;
-    }
+    if (!this.spendLife(head ?? { x: 0, y: 0 })) return;
     // Send the hunters back to the corners so the next few seconds are calm.
     this.hunterClock = 0;
     const count = this.hunterTarget;
@@ -531,12 +543,43 @@ export class SnakeEngine {
   }
 
   /**
-   * Wall and self collisions share one recovery rule: lose fragments, bounce
-   * into a safe direction, and grant temporary protection. During grace,
-   * further bumps only redirect. Below the minimum length, the run ends.
+   * Wall and self collisions share one recovery rule.
+   *
+   * When the run has lives, a hit **costs a heart**, not just fragments: three
+   * bumps of any kind and the run is over. That is the whole point of the heart
+   * counter, and it means a player can no longer shrug off a wall the way the
+   * fragment-recovery rule allowed.
+   *
+   * Without a life system (easy and medium) the older behaviour is kept exactly:
+   * lose fragments, bounce to safety, brief protection.
    */
   private recoverFromCollision(head: Point) {
     this.pendingGrowth = 0;
+
+    if (this.baseLives > 0) {
+      /*
+       * A bump during grace still redirects without charging a heart: the grace
+       * window exists so the escape itself does not cost a second life, and
+       * charging for it would turn one mistake into two.
+       */
+      if (this.graceMs > 0 && this.bounceFromCollision()) {
+        this.previous = this.snake.map((p) => ({ ...p }));
+        this.shake = Math.max(this.shake, 2.4);
+        this.flash = Math.max(this.flash, 0.09);
+        this.onEvent("wall");
+        return;
+      }
+      this.bounceFromCollision();
+      this.previous = this.snake.map((p) => ({ ...p }));
+      this.wallHits += 1;
+      this.graceMs = this.rules.wallGraceMs;
+      this.shake = Math.min(12, 7);
+      this.flash = 0.22;
+      this.burst(head, ["#ff7867", "#ffd36b", "#ff4d4d"], 26, 6.2);
+      this.spendLife(head);
+      return;
+    }
+
     if (this.graceMs > 0) {
       if (!this.bounceFromCollision()) {
         this.endRun(head);
