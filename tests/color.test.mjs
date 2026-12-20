@@ -19,10 +19,10 @@ const {
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
 );
 
-test("only safe hex colors are accepted", () => {
+test("only colors from the standard named palette are accepted", () => {
   assert.equal(normalizeSnakeColor("#B7EB66"), "#b7eb66");
-  assert.equal(normalizeSnakeColor(" #abc "), "#aabbcc");
-  assert.equal(normalizeSnakeColor("#123456"), "#123456");
+  assert.equal(normalizeSnakeColor(" #FFBDAD "), "#ffbdad");
+  assert.equal(normalizeSnakeColor("#123456"), null);
   for (const unsafe of [
     "red",
     "rgb(1,2,3)",
@@ -39,8 +39,8 @@ test("only safe hex colors are accepted", () => {
 
 test("palettes are complete, named, and distinct", () => {
   assert.equal(DEFAULT_SNAKE_COLOR, "#b7eb66");
-  assert.equal(SNAKE_COLOR_PRESETS.length, 8);
-  assert.equal(new Set(SNAKE_COLOR_PRESETS.map((preset) => preset.hex)).size, 8);
+  assert.equal(SNAKE_COLOR_PRESETS.length, 12);
+  assert.equal(new Set(SNAKE_COLOR_PRESETS.map((preset) => preset.hex)).size, 12);
   assert.equal(colorPresetName(DEFAULT_SNAKE_COLOR), "Lime");
   assert.equal(colorPresetName("#123456"), "Custom");
 });
@@ -54,36 +54,12 @@ test("the chosen base color stays exact and all derived shades are hex", () => {
       assert.match(value, /^#[0-9a-f]{6}$/);
     assert.notEqual(palette.outline, palette.highlight);
   }
-  const dark = makeSnakePalette("#000000");
-  assert.equal(dark.head, "#000000");
-  assert.match(dark.highlight, /^#[0-9a-f]{6}$/);
-  assert.notEqual(dark.highlight, dark.head);
-
-  // Dark custom colors near the #171b26 playfield get a lighter outer rim so
-  // they remain clearly readable against dark grid tiles.
-  const luminance = (hex) => {
-    const r = Number.parseInt(hex.slice(1, 3), 16);
-    const g = Number.parseInt(hex.slice(3, 5), 16);
-    const b = Number.parseInt(hex.slice(5, 7), 16);
-    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  };
-  const boardLuminance = luminance("#171b26");
-  for (const nearBoard of ["#000000", "#141820", "#191e29"]) {
-    const p = makeSnakePalette(nearBoard);
-    assert.equal(p.head, nearBoard);
-    assert.ok(
-      luminance(p.edge) > boardLuminance + 0.2,
-      `edge of ${nearBoard} (${p.edge}) should contrast against #171b26`,
-    );
-    assert.ok(
-      luminance(p.outline) > boardLuminance + 0.1,
-      `outline of ${nearBoard} (${p.outline}) should contrast against #171b26`,
-    );
-  }
+  assert.equal(makeSnakePalette("#000000").head, DEFAULT_SNAKE_COLOR);
+  assert.equal(makeSnakePalette("#141820").head, DEFAULT_SNAKE_COLOR);
 });
 
 test("green engine particles follow the selected palette", () => {
-  const palette = makeSnakePalette("#ff0000");
+  const palette = makeSnakePalette(DEFAULT_SNAKE_COLOR);
   assert.equal(tintedParticleColor("#bcf771", palette), palette.highlight);
   assert.equal(tintedParticleColor("#c4fa74", palette), palette.highlight);
   assert.equal(tintedParticleColor("#e7efce", palette), palette.headHighlight);

@@ -72,7 +72,7 @@ export function buildEntry(
       Math.round(bestOf(payload.scores)),
     ),
     bestLevel: levelState(progress.xp).level,
-    levelsCleared: pathProgress(progress.clearedLevels ?? []),
+    levelsCleared: pathProgress(progress.clearedLevels ?? [], progress.highestLevelCleared ?? 0),
   };
 }
 

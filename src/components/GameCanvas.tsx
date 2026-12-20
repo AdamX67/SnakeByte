@@ -467,36 +467,32 @@ export function GameCanvas({
           h = Math.round(ch * scale);
         const x = Math.round(p.x - w / 2),
           y = Math.round(p.y - h / 2);
-        const edge = Math.max(1, Math.round(unit * 0.04));
+        const edge = Math.max(1, unit * 0.045);
+        const round = (rx: number, ry: number, rw: number, rh: number, radius: number) => {
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rw, rh, radius);
+          ctx.fill();
+        };
         ctx.fillStyle = palette.outline;
-        ctx.fillRect(x + edge, y + edge * 2, w, h);
+        round(x + edge, y + edge * 2, w, h, Math.min(w, h) * 0.42);
         ctx.fillStyle = palette.edge;
-        ctx.fillRect(x, y, w, h);
+        round(x, y, w, h, Math.min(w, h) * 0.44);
         ctx.fillStyle = i % 2 ? palette.bodyA : palette.bodyB;
-        ctx.fillRect(x + edge, y + edge, w - edge * 2, h - edge * 2);
+        round(x + edge, y + edge, w - edge * 2, h - edge * 2, Math.min(w, h) * 0.38);
         ctx.fillStyle = palette.highlight;
-        ctx.fillRect(
+        round(
           x + edge * 2,
           y + edge,
           Math.max(2, w - edge * 4),
           Math.max(2, h * 0.14),
+          Math.min(w, h) * 0.08,
         );
         ctx.fillStyle = palette.shadow;
-        ctx.fillRect(x + edge, y + h - edge - h * 0.19, w - edge * 2, h * 0.19);
+        round(x + edge, y + h - edge - h * 0.19, w - edge * 2, h * 0.19, Math.min(w, h) * 0.09);
         ctx.fillStyle = palette.speckle;
-        ctx.fillRect(
-          x + w * 0.25,
-          y + h * 0.39,
-          Math.max(2, w * 0.2),
-          Math.max(2, h * 0.2),
-        );
-        ctx.fillStyle = palette.shadow;
-        ctx.fillRect(
-          x + w * 0.7,
-          y + h * 0.28,
-          Math.max(1, w * 0.09),
-          Math.max(1, h * 0.09),
-        );
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.35, y + h * 0.49, Math.max(1, w * 0.1), Math.max(1, h * 0.1), 0, 0, Math.PI * 2);
+        ctx.fill();
       }
       if (centers[0]) {
         const head = centers[0],
@@ -510,44 +506,62 @@ export function GameCanvas({
           ],
         );
         ctx.fillStyle = palette.outline;
-        ctx.fillRect(-s * 0.5, -s * 0.44, s * 0.98, s * 0.9);
+        ctx.beginPath();
+        ctx.roundRect(-s * 0.5, -s * 0.46, s * 1.1, s * 0.92, s * 0.42);
+        ctx.fill();
         ctx.fillStyle = palette.edge;
-        ctx.fillRect(-s * 0.44, -s * 0.4, s * 0.9, s * 0.82);
+        ctx.beginPath();
+        ctx.roundRect(-s * 0.46, -s * 0.42, s * 1.04, s * 0.84, s * 0.4);
+        ctx.fill();
         ctx.fillStyle = palette.head;
-        ctx.fillRect(-s * 0.38, -s * 0.46, s * 0.7, s * 0.92);
-        ctx.fillRect(s * 0.12, -s * 0.35, s * 0.4, s * 0.7);
+        ctx.beginPath();
+        ctx.ellipse(s * 0.02, 0, s * 0.48, s * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(s * 0.35, 0, s * 0.28, s * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = palette.headHighlight;
-        ctx.fillRect(-s * 0.28, -s * 0.29, s * 0.22, s * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(-s * 0.22, -s * 0.25, s * 0.14, s * 0.07, -0.25, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = "#f4f1db";
         const blink = time % 3.4 > 3.26;
         for (const eye of [-1, 1]) {
-          const ey = eye * s * 0.26;
-          ctx.fillRect(
-            s * 0.06,
-            ey - s * 0.14,
-            s * 0.29,
-            blink ? s * 0.055 : s * 0.28,
-          );
-          ctx.fillStyle = "#172020";
-          ctx.fillRect(
-            s * 0.23,
-            ey - s * 0.08,
-            s * 0.13,
-            blink ? s * 0.055 : s * 0.18,
-          );
+          const ey = eye * s * 0.25;
+          ctx.beginPath();
+          ctx.ellipse(s * 0.13, ey, s * 0.145, blink ? s * 0.025 : s * 0.14, 0, 0, Math.PI * 2);
+          ctx.fill();
           if (!blink) {
+            ctx.fillStyle = "#172020";
+            ctx.beginPath();
+            ctx.ellipse(s * 0.19, ey + s * 0.015, s * 0.065, s * 0.09, 0, 0, Math.PI * 2);
+            ctx.fill();
             ctx.fillStyle = "#eef8d0";
-            ctx.fillRect(s * 0.34, ey - s * 0.06, s * 0.045, s * 0.06);
+            ctx.beginPath();
+            ctx.arc(s * 0.215, ey - s * 0.025, s * 0.025, 0, Math.PI * 2);
+            ctx.fill();
           }
           ctx.fillStyle = "#f4f1db";
         }
         ctx.fillStyle = palette.nostril;
-        ctx.fillRect(s * 0.43, -s * 0.02, s * 0.1, s * 0.06);
+        ctx.beginPath();
+        ctx.arc(s * 0.48, -s * 0.07, s * 0.027, 0, Math.PI * 2);
+        ctx.arc(s * 0.48, s * 0.07, s * 0.027, 0, Math.PI * 2);
+        ctx.fill();
         if (time % 2 < 0.55 && game.phase === "playing") {
-          ctx.fillStyle = "#f67c77";
-          ctx.fillRect(s * 0.46, -s * 0.04, s * 0.25, s * 0.09);
-          ctx.fillRect(s * 0.66, -s * 0.14, s * 0.14, s * 0.09);
-          ctx.fillRect(s * 0.66, s * 0.04, s * 0.14, s * 0.09);
+          ctx.strokeStyle = "#f67c77";
+          ctx.lineWidth = s * 0.055;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(s * 0.52, 0);
+          ctx.quadraticCurveTo(s * 0.72, 0, s * 0.76, s * 0.08);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(s * 0.76, s * 0.08);
+          ctx.lineTo(s * 0.86, s * 0.02);
+          ctx.moveTo(s * 0.76, s * 0.08);
+          ctx.lineTo(s * 0.86, s * 0.14);
+          ctx.stroke();
         }
         /*
          * The accessory is drawn inside the same rotated local space as the

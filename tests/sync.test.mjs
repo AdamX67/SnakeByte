@@ -290,8 +290,8 @@ test("net worth counts every kind of permanent purchase", () => {
   const base = progressModule.defaultProgress();
   const withSkin = progressModule.purchase({ ...base, coins: 10_000 }, "skin", "gold");
   const withAura = progressModule.purchase({ ...withSkin.next }, "aura", "void");
-  const withColor = progressModule.purchase({ ...withAura.next }, "customColor", "customColor");
+  const withAccessory = progressModule.purchase({ ...withAura.next }, "accessory", "crown");
   // Every purchase spends its price and adds the same value back.
-  assert.equal(netWorth(withColor.next), netWorth({ ...base, coins: 10_000 }));
-  assert.ok(netWorth(withColor.next) > netWorth(base));
+  assert.equal(netWorth(withAccessory.next), netWorth({ ...base, coins: 10_000 }));
+  assert.ok(netWorth(withAccessory.next) > netWorth(base));
 });

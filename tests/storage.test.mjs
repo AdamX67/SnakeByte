@@ -235,16 +235,16 @@ test("progress persists through storage and rejects forged shapes", () => {
   assert.equal(readProgress().equippedSkin, "lime");
 });
 
-test("the active menu tab persists and invalid tabs fall back to Levels", () => {
+test("the active menu tab persists and invalid tabs fall back to Home", () => {
   store.clear();
-  assert.equal(readPanelTab(), "levels");
-  for (const tab of ["shop", "closet", "settings", "levels"]) {
+  assert.equal(readPanelTab(), "home");
+  for (const tab of ["home", "shop", "closet", "settings", "levels"]) {
     savePanelTab(tab);
     assert.equal(readPanelTab(), tab);
   }
   store.set("bitarcade.snakebyte.v1.panelTab", '"bogus"');
-  assert.equal(readPanelTab(), "levels");
+  assert.equal(readPanelTab(), "home");
   store.set("bitarcade.snakebyte.v1.panelTab", "42");
-  assert.equal(readPanelTab(), "levels");
+  assert.equal(readPanelTab(), "home");
   store.delete("bitarcade.snakebyte.v1.panelTab");
 });

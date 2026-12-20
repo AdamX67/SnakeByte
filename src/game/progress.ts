@@ -29,15 +29,22 @@ import {
 /* ------------------------------------------------------------------ levels */
 
 export const LEVEL_CAP = 100;
-export const MAX_LEVEL = 200;
+/** Career levels extend to the level needed for the Snake God title. */
+export const MAX_LEVEL = 10_000_000;
 /** World 2 opens as soon as the player completes level 100. */
 export const WORLD_TWO_LEVEL = LEVEL_CAP;
 
-/** XP needed to step from `level` to `level + 1`; gently accelerating. */
+/** XP needed to step from `level` to `level + 1`; a slow, bounded climb. */
 export function xpForLevel(level: number): number {
   const safe = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
   if (safe >= MAX_LEVEL) return Number.POSITIVE_INFINITY;
-  return 240 + Math.round(safe * 26 + safe * safe * 0.9);
+  return 120 + safe;
+}
+
+/** XP accumulated before entering a career level, in constant time. */
+function xpBeforeLevel(level: number): number {
+  const steps = Math.max(0, Math.min(MAX_LEVEL - 1, Math.floor(level) - 1));
+  return steps * 120 + (steps * (steps + 1)) / 2;
 }
 
 /** XP earned by one finished run. */
@@ -96,21 +103,23 @@ export type LevelState = {
 
 /** Folds lifetime XP into a level, world, and progress bar. */
 export function levelState(totalXp: number): LevelState {
-  let xpLeft = Math.max(0, Math.floor(totalXp));
-  let level = 1;
-  while (level < MAX_LEVEL) {
-    const need = xpForLevel(level);
-    if (xpLeft < need) break;
-    xpLeft -= need;
-    level += 1;
+  const xp = Math.max(0, Math.floor(totalXp));
+  let low = 1;
+  let high = MAX_LEVEL;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (xpBeforeLevel(middle) <= xp) low = middle;
+    else high = middle - 1;
   }
+  const level = low;
+  const intoLevel = xp - xpBeforeLevel(level);
   const required = xpForLevel(level);
   return {
-    xp: Math.max(0, Math.floor(totalXp)),
+    xp,
     level,
-    intoLevel: xpLeft,
+    intoLevel,
     required: Number.isFinite(required) ? required : 0,
-    progress: Number.isFinite(required) ? Math.min(1, xpLeft / required) : 1,
+    progress: Number.isFinite(required) ? Math.min(1, intoLevel / required) : 1,
     world: level >= WORLD_TWO_LEVEL ? 2 : 1,
   };
 }
@@ -121,7 +130,7 @@ export function worldUnlocked(state: LevelState, world: 1 | 2): boolean {
 
 /* ------------------------------------------------------------------ catalog */
 
-export type SkinStyle = "pixel" | "cute" | "royal" | "shadow";
+export type SkinStyle = "cute" | "royal" | "shadow";
 
 export type Skin = {
   id: string;
@@ -137,12 +146,16 @@ export type Skin = {
 export const SKINS: readonly Skin[] = [
   { id: "lime", price: 0, color: "#b7eb66", style: "cute", starter: true },
   { id: "mint", price: 120, color: "#63e6be", style: "cute" },
-  { id: "cyan", price: 180, color: "#5ed5f5", style: "pixel" },
+  { id: "cyan", price: 180, color: "#5ed5f5", style: "cute" },
   { id: "violet", price: 260, color: "#bd8cff", style: "cute" },
-  { id: "magenta", price: 320, color: "#f07ad9", style: "pixel" },
+  { id: "magenta", price: 320, color: "#f07ad9", style: "cute" },
   { id: "coral", price: 420, color: "#ff8f7a", style: "cute" },
   { id: "gold", price: 640, color: "#f5d36b", style: "royal" },
   { id: "midnight", price: 980, color: "#2f3f74", style: "shadow" },
+  { id: "peach", price: 1180, color: "#ffbdad", style: "cute" },
+  { id: "aqua", price: 1360, color: "#72dfd1", style: "cute" },
+  { id: "plum", price: 1540, color: "#a777c7", style: "cute" },
+  { id: "cherry", price: 1720, color: "#ec6471", style: "cute" },
 ] as const;
 
 export type BackgroundId =
@@ -291,7 +304,40 @@ export function resolveSkin(id: string): Skin {
 
 /* -------------------------------------------------------------- progression */
 
+export const PROFILE_NAME_MAX = 20;
+export const PROFILE_AVATAR_MAX_CHARS = 24_000;
+
+export function normalizePlayerName(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value
+    .normalize("NFKC")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PROFILE_NAME_MAX);
+}
+
+export function normalizeAvatarDataUrl(value: unknown): string {
+  if (typeof value !== "string" || value.length > PROFILE_AVATAR_MAX_CHARS) return "";
+  return /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
+    ? value
+    : "";
+}
+
+/** Career badge title shown alongside the player's level. */
+export function playerTitle(level: number): string {
+  const safe = Math.max(1, Math.floor(Number.isFinite(level) ? level : 1));
+  if (safe >= 1_000) return "Snake God";
+  if (safe >= 500) return "Serpent Legend";
+  if (safe >= 100) return "Apple Champion";
+  if (safe >= 10) return "Snake Scout";
+  return "Hatchling";
+}
+
 export type Progress = {
+  /** Player profile metadata is included in the normal synced save. */
+  displayName: string;
+  avatarDataUrl: string;
   xp: number;
   coins: number;
   /** Lifetime counters used by achievements. */
@@ -311,8 +357,10 @@ export type Progress = {
   ownedSkins: string[];
   /** The custom colour well is bought once; absent means not owned. */
   customColorOwned?: boolean;
-  /** Level ids cleared, so the map knows what is open and what has paid out. */
+  /** Legacy/tutorial clear ids. Later progress is stored as a compact frontier. */
   clearedLevels: number[];
+  /** Highest sequentially-cleared challenge, keeping the 10M path compact. */
+  highestLevelCleared: number;
   ownedAccessories: AccessoryId[];
   ownedCharms: CharmId[];
   equippedAccessory: AccessoryId;
@@ -336,6 +384,8 @@ export const NIGHTMARE_SPEED_FACTOR = 2.8;
 
 export function defaultProgress(): Progress {
   return {
+    displayName: "",
+    avatarDataUrl: "",
     xp: 0,
     coins: 0,
     stats: {
@@ -352,6 +402,7 @@ export function defaultProgress(): Progress {
     ownedSkins: SKINS.filter((skin) => skin.starter).map((skin) => skin.id),
     customColorOwned: false,
     clearedLevels: [],
+    highestLevelCleared: 0,
     ownedAccessories: ACCESSORIES.filter((item) => item.starter).map((item) => item.id),
     ownedCharms: CHARMS.filter((item) => item.starter).map((item) => item.id),
     equippedAccessory: "none",
@@ -456,11 +507,20 @@ export function normalizeProgress(value: unknown): Progress {
               typeof id === "number" &&
               Number.isInteger(id) &&
               id >= 1 &&
-              id <= MAX_LEVEL_ID,
+              id <= Math.min(MAX_LEVEL_ID, 30),
           ),
         ),
       ].sort((a, b) => a - b)
     : [];
+  let legacyFrontier = 0;
+  for (const id of clearedLevels) {
+    if (id !== legacyFrontier + 1) break;
+    legacyFrontier = id;
+  }
+  const highestLevelCleared = Math.max(
+    legacyFrontier,
+    num(raw.highestLevelCleared, 0, MAX_LEVEL_ID, 0),
+  );
   const ownedAccessories = Array.isArray(raw.ownedAccessories)
     ? ([
         ...new Set(
@@ -497,9 +557,12 @@ export function normalizeProgress(value: unknown): Progress {
       : "none";
 
   return {
+    displayName: normalizePlayerName(raw.displayName),
+    avatarDataUrl: normalizeAvatarDataUrl(raw.avatarDataUrl),
     xp: num(raw.xp, 0, 50_000_000, 0),
     coins: num(raw.coins, 0, 50_000_000, 0),
     clearedLevels,
+    highestLevelCleared,
     ownedAccessories,
     ownedCharms,
     equippedAccessory,
@@ -627,21 +690,11 @@ export type PurchaseKind =
   | "background"
   | "powerUp"
   | "aura"
-  | "customColor"
   | "accessory"
   | "charm";
 
 /** Buys a shop item and adds it to the closet inventory. */
 export function purchase(progress: Progress, kind: PurchaseKind, id: string): PurchaseResult {
-  // The colour well is not a catalog entry, so it is handled before the lookup.
-  if (kind === "customColor") {
-    if (customColorUnlocked(progress)) return { ok: false, reason: "owned" };
-    if (progress.coins < CUSTOM_COLOR_PRICE) return { ok: false, reason: "coins" };
-    return {
-      ok: true,
-      next: unlockCustomColor(progress) as Progress,
-    };
-  }
   const catalog =
     kind === "skin"
       ? SKINS.find((item) => item.id === id)
@@ -697,16 +750,7 @@ export function purchase(progress: Progress, kind: PurchaseKind, id: string): Pu
   return { ok: true, next };
 }
 
-/**
- * Whether a colour may be painted on the snake.
- *
- * A colour is earned by owning its skin. The free swatch strip used to offer the
- * same eight hexes as the shop, so every paid skin but the darkest two could be
- * reproduced for nothing — which made buying them pointless. Colour now follows
- * ownership, and the cases that are not a skin at all (the arbitrary custom
- * colour and the free starter) are handled by `customColorUnlocked` and the
- * starter skin respectively.
- */
+/** A palette colour is usable only when its matching catalog skin is owned. */
 export function ownsSkinColor(progress: Progress, hex: string): boolean {
   const normalized = hex.toLowerCase();
   return SKINS.some(
@@ -716,23 +760,8 @@ export function ownsSkinColor(progress: Progress, hex: string): boolean {
   );
 }
 
-/** The custom colour well is a one-off purchase, not a free-for-all. */
+/** Retained only for net-worth compatibility with legacy saves; no colour well is sold. */
 export const CUSTOM_COLOR_PRICE = 700;
-
-export function customColorUnlocked(progress: Progress): boolean {
-  return progress.customColorOwned === true;
-}
-
-/** Grants the colour well. Returns the updated progress, or `null` if unaffordable. */
-export function unlockCustomColor(progress: Progress): Progress | null {
-  if (progress.customColorOwned) return progress;
-  if (progress.coins < CUSTOM_COLOR_PRICE) return null;
-  return {
-    ...progress,
-    coins: progress.coins - CUSTOM_COLOR_PRICE,
-    customColorOwned: true,
-  };
-}
 
 export function equipSkin(progress: Progress, id: string): Progress {
   if (!progress.ownedSkins.includes(id)) return progress;
@@ -758,14 +787,19 @@ export function applyLevelResult(
   level: LevelChallenge,
   won: boolean,
 ): { next: Progress; outcome: LevelOutcome } {
-  const alreadyCleared = progress.clearedLevels.includes(level.id);
+  const frontier = progress.highestLevelCleared ?? 0;
+  const alreadyCleared = level.id <= frontier || progress.clearedLevels.includes(level.id);
   const outcome = settleLevel(level, won, alreadyCleared);
+  const nextFrontier = won ? Math.max(frontier, level.id) : frontier;
   const next: Progress = {
     ...progress,
     coins: Math.min(50_000_000, progress.coins + outcome.coins),
-    clearedLevels: won
-      ? recordClear(progress.clearedLevels, level.id)
-      : progress.clearedLevels,
+    highestLevelCleared: nextFrontier,
+    // Preserve the compact legacy list for the authored opening chapter only.
+    clearedLevels:
+      won && level.id <= 30
+        ? recordClear(progress.clearedLevels, level.id)
+        : progress.clearedLevels,
   };
   return { next, outcome };
 }

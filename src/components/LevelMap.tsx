@@ -1,8 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Icon } from "./Icon";
 import {
-  LEVELS,
+  LEVELS_PER_PAGE,
+  MAX_LEVEL_ID,
+  levelChallenge,
   levelWorld,
   pathProgress,
   unlockedLevelId,
@@ -43,10 +45,12 @@ function nodePosition(index: number): { x: number; y: number } {
 
 export function LevelMap({
   cleared,
+  highestCleared = 0,
   onPlay,
   t,
 }: {
   cleared: readonly number[];
+  highestCleared?: number;
   onPlay: (level: LevelChallenge) => void;
   t: {
     mapTitle: string;
@@ -61,14 +65,27 @@ export function LevelMap({
     secondsLabel: (seconds: number) => string;
   };
 }) {
-  const open = unlockedLevelId(cleared);
-  const done = pathProgress(cleared);
+  const open = unlockedLevelId(cleared, highestCleared);
+  const done = pathProgress(cleared, highestCleared);
+  const [pageStart, setPageStart] = useState(1);
+  const currentPageStart = Math.floor((open - 1) / LEVELS_PER_PAGE) * LEVELS_PER_PAGE + 1;
 
-  const points = useMemo(
-    () => LEVELS.map((_, index) => nodePosition(index)),
-    [],
+  useEffect(() => {
+    setPageStart(currentPageStart);
+  }, [currentPageStart]);
+
+  const visibleLevels = useMemo(
+    () =>
+      Array.from({ length: Math.min(LEVELS_PER_PAGE, MAX_LEVEL_ID - pageStart + 1) }, (_, index) =>
+        levelChallenge(pageStart + index),
+      ).filter((level): level is LevelChallenge => level !== null),
+    [pageStart],
   );
-  const rows = Math.ceil(LEVELS.length / COLUMNS);
+  const points = useMemo(
+    () => visibleLevels.map((_, index) => nodePosition(index)),
+    [visibleLevels],
+  );
+  const rows = Math.ceil(visibleLevels.length / COLUMNS);
   const height = PAD_Y + (rows - 1) * STEP_Y + PAD_Y;
 
   const path = points.map((point, index) =>
@@ -81,9 +98,33 @@ export function LevelMap({
         <Icon name="flag" size={17} />
         <h2 id="level-map-title">{t.mapTitle}</h2>
         <span className="level-chip" data-testid="map-progress">
-          {t.mapCleared(done, LEVELS.length)}
+          {t.mapCleared(done, MAX_LEVEL_ID)}
         </span>
       </div>
+
+      <nav className="level-map-navigation" aria-label="Level path pages">
+        <button
+          type="button"
+          aria-label="Previous level section"
+          data-testid="level-map-previous"
+          disabled={pageStart <= 1}
+          onClick={() => setPageStart((start) => Math.max(1, start - LEVELS_PER_PAGE))}
+        >
+          ‹
+        </button>
+        <span data-testid="level-map-range">
+          Levels {pageStart.toLocaleString()}–{Math.min(MAX_LEVEL_ID, pageStart + LEVELS_PER_PAGE - 1).toLocaleString()} / {MAX_LEVEL_ID.toLocaleString()}
+        </span>
+        <button
+          type="button"
+          aria-label="Next level section"
+          data-testid="level-map-next"
+          disabled={pageStart + LEVELS_PER_PAGE > MAX_LEVEL_ID}
+          onClick={() => setPageStart((start) => Math.min(MAX_LEVEL_ID, start + LEVELS_PER_PAGE))}
+        >
+          ›
+        </button>
+      </nav>
 
       <div
         className="level-map-board"
@@ -112,9 +153,9 @@ export function LevelMap({
         </svg>
 
         <ol className="level-map-nodes">
-          {LEVELS.map((level, index) => {
+          {visibleLevels.map((level, index) => {
             const { x, y } = points[index];
-            const isCleared = cleared.includes(level.id);
+            const isCleared = level.id <= highestCleared || cleared.includes(level.id);
             const isOpen = level.id <= open;
             const isNext = level.id === open;
             const objective =
