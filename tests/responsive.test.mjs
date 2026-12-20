@@ -60,6 +60,15 @@ test("short viewports bound the screen by available height, not just width", () 
       "the fit rule must use the field's own ratio");
 });
 
+test("expanded play overrides height-fit width clamps and fills the cabinet", () => {
+  const rules = [...css.matchAll(/\.is-expanded\s+\.game-screen\s*\{([^}]*)\}/g)];
+  assert.ok(rules.length > 0, "expanded screen rule is present");
+  const declarations = rules.map(([, body]) => body).join("\n");
+  assert.match(declarations, /width:\s*100%/);
+  assert.match(declarations, /height:\s*100%/);
+  assert.match(declarations, /aspect-ratio:\s*auto/);
+});
+
 test("every fit rule has a chrome budget to subtract", () => {
   // A fit rule that references --screen-chrome in a context where the variable
   // is never set would compute an invalid value and be ignored.

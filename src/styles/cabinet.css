@@ -2504,3 +2504,11 @@ kbd {
     margin-inline: auto;
   }
 }
+
+/* Expanded play should use the whole cabinet viewport. Height-fit rules above
+   are for the page layout only; applying their narrower width while expanded
+   leaves a tall, letterboxed field in the middle of a widescreen display. */
+.is-expanded .game-screen {
+  width: 100%;
+  margin-inline: 0;
+}
