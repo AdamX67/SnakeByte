@@ -14,6 +14,7 @@ const {
   AURAS,
   BACKGROUNDS,
   LEVEL_CAP,
+  MAX_LEVEL,
   MAX_EQUIPPED_POWER_UPS,
   NIGHTMARE_UNLOCK_TAPS,
   SKINS,
@@ -26,6 +27,9 @@ const {
   equipSkin,
   levelState,
   levelUpBonus,
+  normalizeAvatarDataUrl,
+  normalizePlayerName,
+  playerTitle,
   nightmareInterval,
   normalizeProgress,
   purchase,
@@ -64,9 +68,20 @@ test("xp curves rise monotonically and cap at the level ceiling", () => {
     assert.ok(need > previous, `xpForLevel(${level}) should grow`);
     previous = need;
   }
-  assert.equal(xpForLevel(1), 267);
-  assert.equal(xpForLevel(200), Number.POSITIVE_INFINITY);
+  assert.equal(xpForLevel(1), 121);
+  assert.equal(xpForLevel(MAX_LEVEL), Number.POSITIVE_INFINITY);
   assert.ok(xpForLevel(45) > xpForLevel(44));
+  assert.equal(levelState(619_500).level, 1000);
+  assert.equal(playerTitle(1000), "Snake God");
+});
+
+test("profile fields are bounded, cleaned, and keep avatars to safe data URLs", () => {
+  assert.equal(normalizePlayerName("  Ada\n  Snake  "), "Ada Snake");
+  assert.equal(normalizePlayerName("x".repeat(30)).length, 20);
+  assert.equal(normalizeAvatarDataUrl("data:image/jpeg;base64,QUFB"), "data:image/jpeg;base64,QUFB");
+  assert.equal(normalizeAvatarDataUrl("https://example.com/avatar.png"), "");
+  assert.equal(normalizeAvatarDataUrl("data:image/svg+xml;base64,PHN2Zz4="), "");
+  assert.equal(normalizeAvatarDataUrl(`data:image/png;base64,${"A".repeat(25_000)}`), "");
 });
 
 test("levelState folds XP into level, progress, and world, and gates World 2 at 100", () => {

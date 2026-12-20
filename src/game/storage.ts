@@ -256,8 +256,9 @@ export function saveProgress(value: Progress): boolean {
 /** A preset id, or the id standing for the player's own uploaded picture. */
 export type BackgroundChoice = BackgroundId | typeof CUSTOM_BACKGROUND_ID;
 
-export type PanelTab = "levels" | "shop" | "closet" | "settings";
+export type PanelTab = "home" | "levels" | "shop" | "closet" | "settings";
 export const PANEL_TABS: readonly PanelTab[] = [
+  "home",
   "levels",
   "shop",
   "closet",
@@ -265,10 +266,10 @@ export const PANEL_TABS: readonly PanelTab[] = [
 ];
 
 export function readPanelTab(): PanelTab {
-  const saved = readSetting<unknown>(PANEL_TAB_KEY, "levels");
+  const saved = readSetting<unknown>(PANEL_TAB_KEY, "home");
   return typeof saved === "string" && PANEL_TABS.includes(saved as PanelTab)
     ? (saved as PanelTab)
-    : "levels";
+    : "home";
 }
 
 export function savePanelTab(tab: PanelTab) {

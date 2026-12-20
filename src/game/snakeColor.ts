@@ -15,20 +15,23 @@ export const SNAKE_COLOR_PRESETS: readonly SnakeColorPreset[] = [
   { id: "magenta", name: "Magenta", hex: "#f07ad9" },
   { id: "coral", name: "Coral", hex: "#ff8f7a" },
   { id: "gold", name: "Gold", hex: "#f5d36b" },
+  { id: "peach", name: "Peach", hex: "#ffbdad" },
+  { id: "aqua", name: "Aqua", hex: "#72dfd1" },
+  { id: "plum", name: "Plum", hex: "#a777c7" },
+  { id: "cherry", name: "Cherry", hex: "#ec6471" },
 ] as const;
 
-/** Accepts only safe 3- or 6-digit hex colors; never CSS names or URLs. */
+/** Accept only catalog colours; arbitrary user-supplied CSS values are never stored. */
 export function normalizeSnakeColor(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim());
-  if (!match) return null;
-  const digits = match[1].toLowerCase();
-  return digits.length === 3
-    ? `#${digits
-        .split("")
-        .map((digit) => digit + digit)
-        .join("")}`
-    : `#${digits}`;
+  const normalized = value.trim().toLowerCase();
+  const short = /^#([0-9a-f]{3})$/i.exec(normalized);
+  const expanded = short
+    ? `#${short[1].split("").map((digit) => digit + digit).join("")}`
+    : normalized;
+  return SNAKE_COLOR_PRESETS.some((preset) => preset.hex === expanded)
+    ? expanded
+    : null;
 }
 
 export function colorPresetName(hex: string) {
@@ -99,8 +102,8 @@ function hslToHex(hue: number, saturation: number, lightness: number) {
 
 /**
  * Turns one chosen color into a cohesive chunky pixel palette. The selected
- * base remains exact; extremely dark, bright, or desaturated choices still get
- * readable outlines and highlights without changing their hue.
+ * base remains exact; normalized palette entries get readable outlines and
+ * highlights without changing their hue.
  */
 export function makeSnakePalette(input: string): SnakePalette {
   const base = normalizeSnakeColor(input) ?? DEFAULT_SNAKE_COLOR;
@@ -114,8 +117,7 @@ export function makeSnakePalette(input: string): SnakePalette {
       renderLightness + lightnessDelta,
     );
 
-  // Dark custom colors near the #171b26 playfield need a lighter pixel rim so
-  // the snake silhouette never disappears into the grid tiles.
+  // Keep exceptionally dark legacy values readable against the playfield.
   const isDarkBase = lightness < 0.24;
   const rimSaturation = saturation < 0.12 ? 0.18 : renderSaturation * 0.78;
   const darkEdge = hslToHex(hue, rimSaturation, 0.46);

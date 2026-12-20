@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { encodeAvatar } from "../game/avatar";
+import { PROFILE_NAME_MAX } from "../game/progress";
 import { Icon } from "./Icon";
 
 export type AccountStatus = "signed-out" | "signing-in" | "syncing" | "synced" | "error";
@@ -11,6 +13,12 @@ type AccountPanelProps = {
   message: string | null;
   onSignIn: (email: string, password: string) => void;
   onSignOut: () => void;
+  profileName: string;
+  avatarDataUrl: string;
+  level: number;
+  title: string;
+  onProfileName: (name: string) => void;
+  onAvatar: (dataUrl: string) => void;
 };
 
 /**
@@ -25,10 +33,24 @@ export function AccountPanel({
   message,
   onSignIn,
   onSignOut,
+  profileName = "",
+  avatarDataUrl = "",
+  level = 1,
+  title = "Hatchling",
+  onProfileName = () => {},
+  onAvatar = () => {},
 }: AccountPanelProps) {
   const [form, setForm] = useState({ email: "", password: "" });
   const [reveal, setReveal] = useState(false);
   const busy = status === "signing-in" || status === "syncing";
+  const profileProps = {
+    profileName,
+    avatarDataUrl,
+    level,
+    title,
+    onProfileName,
+    onAvatar,
+  };
 
   if (email) {
     return (
@@ -37,6 +59,7 @@ export function AccountPanel({
           <Icon name="user" size={16} />
           <h2>Account</h2>
         </div>
+        <PlayerProfile {...profileProps} />
         <div className="account-card" data-testid="account-card">
           <div className="account-identity">
             <span className="account-email" title={email}>
@@ -75,6 +98,7 @@ export function AccountPanel({
         <Icon name="user" size={16} />
         <h2>Account</h2>
       </div>
+      <PlayerProfile {...profileProps} />
       <form
         className="account-card"
         data-testid="account-form"
@@ -147,6 +171,76 @@ export function AccountPanel({
           device and nothing is uploaded.
         </p>
       </form>
+    </section>
+  );
+}
+
+function PlayerProfile({
+  profileName,
+  avatarDataUrl,
+  level,
+  title,
+  onProfileName,
+  onAvatar,
+}: Pick<AccountPanelProps, "profileName" | "avatarDataUrl" | "level" | "title" | "onProfileName" | "onAvatar">) {
+  const [name, setName] = useState(profileName);
+  const [notice, setNotice] = useState("");
+  useEffect(() => setName(profileName), [profileName]);
+
+  return (
+    <section className="player-profile-card" aria-label="Player profile" data-testid="player-profile">
+      <div className="player-avatar">
+        {avatarDataUrl ? (
+          <img src={avatarDataUrl} alt="Player avatar" />
+        ) : (
+          <Icon name="user" size={26} />
+        )}
+      </div>
+      <div className="player-profile-fields">
+        <label htmlFor="profile-display-name">Display name</label>
+        <input
+          id="profile-display-name"
+          data-testid="profile-display-name"
+          value={name}
+          maxLength={PROFILE_NAME_MAX}
+          autoComplete="nickname"
+          placeholder="Choose a player name"
+          onChange={(event) => setName(event.target.value)}
+          onBlur={() => onProfileName(name)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onProfileName(name);
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <strong className="player-rank" data-testid="player-rank">
+          Lv. {level.toLocaleString()} · {title}
+        </strong>
+      </div>
+      <label className="avatar-upload-button">
+        <Icon name="image" size={13} />
+        <span>Avatar</span>
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Upload player avatar"
+          data-testid="avatar-upload"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (!file) return;
+            void encodeAvatar(file).then((dataUrl) => {
+              onAvatar(dataUrl);
+              setNotice("Avatar saved to this profile.");
+            }).catch((error: unknown) => {
+              setNotice(error instanceof Error ? error.message : "Avatar upload failed.");
+            });
+          }}
+        />
+      </label>
+      {notice && <span className="avatar-notice" role="status">{notice}</span>}
     </section>
   );
 }

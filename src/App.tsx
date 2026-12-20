@@ -170,8 +170,9 @@ import {
   equipBackground,
   equipSkin,
   ownsSkinColor,
-  customColorUnlocked,
   levelState,
+  normalizeAvatarDataUrl,
+  normalizePlayerName,
   purchase,
   resolveSkin,
   registerNightmareTap,
@@ -977,10 +978,6 @@ export default function App() {
     openDialog({ type: "scores" });
   }, [openDialog]);
 
-  const openRules = useCallback(() => {
-    openDialog({ type: "rules" });
-  }, [openDialog]);
-
   const applyRules = useCallback(
     (value: GameRules) => {
       const normalized = normalizeGameRules(value);
@@ -1013,7 +1010,6 @@ export default function App() {
       // strip, which is what made buying anything pointless.
       const owned =
         ownsSkinColor(progressRef.current, normalized) ||
-        customColorUnlocked(progressRef.current) ||
         normalized === DEFAULT_SNAKE_COLOR;
       if (!owned) {
         audio.play("wall");
@@ -1264,6 +1260,14 @@ export default function App() {
     },
     [],
   );
+  const openRules = useCallback(() => {
+    if (game.phase === "playing" || game.phase === "paused") {
+      showMenuNotice("Finish this run before changing game rules.", "warn");
+      return;
+    }
+    openDialog({ type: "rules" });
+  }, [game, openDialog, showMenuNotice]);
+
   useEffect(
     () => () => {
       if (startMenuNoticeTimer.current !== null)
@@ -1341,8 +1345,6 @@ export default function App() {
                       : id === "circuit"
                         ? t.menu.backgroundCircuit
                         : t.menu.backgroundForest
-            : kind === "customColor"
-              ? t.menu.customColorLabel
             : kind === "aura"
               ? themeAuraName(id)
               : id === "extraGrace"
@@ -1549,7 +1551,7 @@ export default function App() {
       const entry = buildEntry(
         progressRef.current,
         { progress: progressRef.current, scores, v: 1 },
-        chatNick || current.email.split("@")[0],
+        progressRef.current.displayName || chatNick || current.email.split("@")[0],
       );
       const result = await publishEntry(sb, entry);
       if (result.ok && !cancelled) {
@@ -1595,7 +1597,8 @@ export default function App() {
     const outcome = settleLevel(
       activeLevel,
       won,
-      progressRef.current.clearedLevels.includes(activeLevel.id),
+      activeLevel.id <= (progressRef.current.highestLevelCleared ?? 0) ||
+        progressRef.current.clearedLevels.includes(activeLevel.id),
     );
     const applied = applyLevelResult(progressRef.current, activeLevel, won);
     commitProgress(() => applied.next);
@@ -1994,6 +1997,7 @@ export default function App() {
     onEquipAura: equipAuraChoice,
     onBuy: buyItem,
     onOpenScores: openScores,
+    onHelp: () => openDialog({ type: "help" }),
     onToggleNightmare: toggleNightmare,
     onResetProgress: resetProgress,
     onTheme: toggleTheme,
@@ -2021,6 +2025,10 @@ export default function App() {
     onRules: openRules,
     onSignIn: handleSignIn,
     onSignOut: handleSignOut,
+    onProfileName: (name: string) =>
+      commitProgress((current) => ({ ...current, displayName: normalizePlayerName(name) })),
+    onAvatar: (dataUrl: string) =>
+      commitProgress((current) => ({ ...current, avatarDataUrl: normalizeAvatarDataUrl(dataUrl) })),
     onToggleAdmin: () => setShowAdmin((value) => !value),
   };
 

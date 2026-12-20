@@ -12,6 +12,10 @@ export type ColorNameKey =
   | "magenta"
   | "coral"
   | "gold"
+  | "peach"
+  | "aqua"
+  | "plum"
+  | "cherry"
   | "custom";
 
 export const LANGUAGE_CODES = [
@@ -434,11 +438,18 @@ export type Translations = {
   menu: {
     aria: string;
     tabs: {
+      home: string;
       levels: string;
       shop: string;
       closet: string;
       settings: string;
     };
+    homeTitle: string;
+    homeSubtitle: string;
+    eventTitle: string;
+    eventBody: string;
+    updateTitle: string;
+    updateBody: string;
     levelLabel: (level: number) => string;
     worldLabel: (world: number) => string;
     xpLabel: (into: number, need: number) => string;
@@ -787,6 +798,10 @@ const en: Translations = {
     magenta: "Magenta",
     coral: "Coral",
     gold: "Gold",
+    peach: "Peach",
+    aqua: "Aqua",
+    plum: "Plum",
+    cherry: "Cherry",
     custom: "Custom",
   },
   side: {
@@ -1067,11 +1082,18 @@ const en: Translations = {
   menu: {
     aria: "Game menu",
     tabs: {
+      home: "Home",
       levels: "Levels",
       shop: "Shop",
       closet: "Closet",
       settings: "Settings",
     },
+    homeTitle: "Welcome to SnakeByte",
+    homeSubtitle: "Your arcade, your snake, your next high score.",
+    eventTitle: "Seasonal event",
+    eventBody: "The Christmas board returns in December. Collect apples and explore the snowy arena.",
+    updateTitle: "What's new",
+    updateBody: "A 10-million-level star path, player profiles with synced saves, and four new palette skins.",
     levelLabel: (level) => `Level ${level}`,
     worldLabel: (world) => `World ${world}`,
     xpLabel: (into, need) => `${into} / $${need} XP`,
@@ -1468,6 +1490,10 @@ const zhTW: Translations = {
     magenta: "洋紅",
     coral: "珊瑚紅",
     gold: "耀金",
+    peach: "蜜桃",
+    aqua: "水藍",
+    plum: "梅紫",
+    cherry: "櫻桃紅",
     custom: "自訂",
   },
   side: {
@@ -1746,11 +1772,18 @@ const zhTW: Translations = {
   menu: {
     aria: "遊戲選單",
     tabs: {
+      home: "首頁",
       levels: "關卡",
       shop: "商店",
       closet: "衣櫥",
       settings: "設定",
     },
+    homeTitle: "歡迎來到 SnakeByte",
+    homeSubtitle: "你的街機、你的蛇、下一個最高分。",
+    eventTitle: "季節活動",
+    eventBody: "聖誕棋盤將於十二月回歸，收集蘋果並探索雪景場地。",
+    updateTitle: "最新更新",
+    updateBody: "一千萬關星光路徑、可同步進度的玩家檔案，以及四款全新配色蛇皮。",
     levelLabel: (level) => `第 ${level} 關`,
     worldLabel: (world) => `世界 ${world}`,
     xpLabel: (into, need) => `${into} / $${need} 經驗值`,
@@ -2147,6 +2180,10 @@ const ja: Translations = {
     magenta: "マゼンタ",
     coral: "コーラル",
     gold: "ゴールド",
+    peach: "ピーチ",
+    aqua: "アクア",
+    plum: "プラム",
+    cherry: "チェリー",
     custom: "カスタム",
   },
   side: {
@@ -2425,11 +2462,18 @@ const ja: Translations = {
   menu: {
     aria: "ゲームメニュー",
     tabs: {
+      home: "ホーム",
       levels: "レベル",
       shop: "ショップ",
       closet: "クローゼット",
       settings: "設定",
     },
+    homeTitle: "SnakeByteへようこそ",
+    homeSubtitle: "アーケードもヘビも、次の最高スコアもあなたのもの。",
+    eventTitle: "シーズンイベント",
+    eventBody: "クリスマスボードは12月に再登場。リンゴを集めて雪のアリーナを探索しよう。",
+    updateTitle: "新着情報",
+    updateBody: "1,000万ステージの星の道、セーブ同期付きプロフィール、新色スキン4種類。",
     levelLabel: (level) => `レベル ${level}`,
     worldLabel: (world) => `ワールド ${world}`,
     xpLabel: (into, need) => `${into} / $${need} XP`,
@@ -2826,6 +2870,10 @@ const ko: Translations = {
     magenta: "마젠타",
     coral: "코랄",
     gold: "골드",
+    peach: "복숭아",
+    aqua: "아쿠아",
+    plum: "자두",
+    cherry: "체리",
     custom: "사용자 지정",
   },
   side: {
@@ -3104,11 +3152,18 @@ const ko: Translations = {
   menu: {
     aria: "게임 메뉴",
     tabs: {
+      home: "홈",
       levels: "레벨",
       shop: "상점",
       closet: "옷장",
       settings: "설정",
     },
+    homeTitle: "SnakeByte에 오신 것을 환영합니다",
+    homeSubtitle: "아케이드와 뱀, 다음 최고 기록은 당신의 것입니다.",
+    eventTitle: "시즌 이벤트",
+    eventBody: "크리스마스 보드는 12월에 돌아옵니다. 사과를 모으고 눈 덮인 경기장을 탐험하세요.",
+    updateTitle: "새로운 소식",
+    updateBody: "천만 단계 별길, 저장 동기화 프로필, 새 팔레트 스킨 4종이 추가되었습니다.",
     levelLabel: (level) => `레벨 ${level}`,
     worldLabel: (world) => `월드 ${world}`,
     xpLabel: (into, need) => `${into} / $${need} XP`,
@@ -3506,6 +3561,10 @@ const es: Translations = {
     magenta: "Magenta",
     coral: "Coral",
     gold: "Oro",
+    peach: "Melocotón",
+    aqua: "Aqua",
+    plum: "Ciruela",
+    cherry: "Cereza",
     custom: "Propio",
   },
   side: {
@@ -3785,11 +3844,18 @@ const es: Translations = {
   menu: {
     aria: "Menú del juego",
     tabs: {
+      home: "Inicio",
       levels: "Niveles",
       shop: "Tienda",
       closet: "Vestuario",
       settings: "Ajustes",
     },
+    homeTitle: "Te damos la bienvenida a SnakeByte",
+    homeSubtitle: "Tu arcade, tu serpiente y tu próxima mejor marca.",
+    eventTitle: "Evento de temporada",
+    eventBody: "El tablero navideño vuelve en diciembre. Recoge manzanas y explora la arena nevada.",
+    updateTitle: "Novedades",
+    updateBody: "Ruta estelar de diez millones de niveles, perfiles sincronizados y cuatro nuevos colores.",
     levelLabel: (level) => `Nivel ${level}`,
     worldLabel: (world) => `Mundo ${world}`,
     xpLabel: (into, need) => `${into} / $${need} XP`,
@@ -4187,6 +4253,10 @@ const fr: Translations = {
     magenta: "Magenta",
     coral: "Corail",
     gold: "Or",
+    peach: "Pêche",
+    aqua: "Aqua",
+    plum: "Prune",
+    cherry: "Cerise",
     custom: "Perso",
   },
   side: {
@@ -4466,11 +4536,18 @@ const fr: Translations = {
   menu: {
     aria: "Menu du jeu",
     tabs: {
+      home: "Accueil",
       levels: "Niveaux",
       shop: "Boutique",
       closet: "Garde-robe",
       settings: "Réglages",
     },
+    homeTitle: "Bienvenue dans SnakeByte",
+    homeSubtitle: "Votre arcade, votre serpent, votre prochain record.",
+    eventTitle: "Événement saisonnier",
+    eventBody: "Le plateau de Noël revient en décembre. Ramassez des pommes et explorez l'arène enneigée.",
+    updateTitle: "Nouveautés",
+    updateBody: "Un chemin de dix millions de niveaux, des profils synchronisés et quatre nouvelles couleurs.",
     levelLabel: (level) => `Niveau ${level}`,
     worldLabel: (world) => `Monde ${world}`,
     xpLabel: (into, need) => `${into} / $${need} XP`,
@@ -4868,6 +4945,10 @@ const de: Translations = {
     magenta: "Magenta",
     coral: "Koralle",
     gold: "Gold",
+    peach: "Pfirsich",
+    aqua: "Aqua",
+    plum: "Pflaume",
+    cherry: "Kirsche",
     custom: "Eigene",
   },
   side: {
@@ -5147,11 +5228,18 @@ const de: Translations = {
   menu: {
     aria: "Spielmenü",
     tabs: {
+      home: "Start",
       levels: "Level",
       shop: "Shop",
       closet: "Garderobe",
       settings: "Einstellungen",
     },
+    homeTitle: "Willkommen bei SnakeByte",
+    homeSubtitle: "Dein Arcade-Spiel, deine Schlange, dein nächster Rekord.",
+    eventTitle: "Saison-Event",
+    eventBody: "Das Weihnachtsfeld kehrt im Dezember zurück. Sammle Äpfel und erkunde die verschneite Arena.",
+    updateTitle: "Neuigkeiten",
+    updateBody: "Ein Sternenpfad mit zehn Millionen Leveln, synchronisierte Profile und vier neue Farben.",
     levelLabel: (level) => `Level ${level}`,
     worldLabel: (world) => `Welt ${world}`,
     xpLabel: (into, need) => `${into} / $${need} XP`,
@@ -5549,6 +5637,10 @@ const pt: Translations = {
     magenta: "Magenta",
     coral: "Coral",
     gold: "Ouro",
+    peach: "Pêssego",
+    aqua: "Água",
+    plum: "Ameixa",
+    cherry: "Cereja",
     custom: "Própria",
   },
   side: {
@@ -5828,11 +5920,18 @@ const pt: Translations = {
   menu: {
     aria: "Menu do jogo",
     tabs: {
+      home: "Início",
       levels: "Níveis",
       shop: "Loja",
       closet: "Guarda-roupa",
       settings: "Ajustes",
     },
+    homeTitle: "Boas-vindas ao SnakeByte",
+    homeSubtitle: "Seu arcade, sua cobra, seu próximo recorde.",
+    eventTitle: "Evento sazonal",
+    eventBody: "O tabuleiro de Natal volta em dezembro. Colete maçãs e explore a arena nevada.",
+    updateTitle: "Novidades",
+    updateBody: "Caminho de dez milhões de níveis, perfis sincronizados e quatro novas cores.",
     levelLabel: (level) => `Nível ${level}`,
     worldLabel: (world) => `Mundo ${world}`,
     xpLabel: (into, need) => `${into} / $${need} XP`,

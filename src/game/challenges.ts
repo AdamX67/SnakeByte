@@ -82,12 +82,33 @@ export const LEVELS: readonly LevelChallenge[] = [
   { id: 30, kind: "survive", target: 160, seconds: 160, mode: "hard", coins: 350, replayCoins: 50 },
 ] as const;
 
-export const MAX_LEVEL_ID = LEVELS[LEVELS.length - 1].id;
-/** Levels per world, used to label and colour the map. */
+/** The star path is generated procedurally, so ten million levels stay small on disk. */
+export const MAX_LEVEL_ID = 10_000_000;
 export const LEVELS_PER_WORLD = 12;
+export const LEVELS_PER_PAGE = 30;
 
+/**
+ * Returns a deterministic challenge for any level on the 10-million-node path.
+ * The original 30 handcrafted levels remain the tutorial chapter; later
+ * chapters reuse their tested objective rhythm with slowly rising targets,
+ * clocks and rewards, all capped to keep runs and payouts bounded.
+ */
 export function levelChallenge(id: number): LevelChallenge | null {
-  return LEVELS.find((level) => level.id === id) ?? null;
+  if (!Number.isSafeInteger(id) || id < 1 || id > MAX_LEVEL_ID) return null;
+  const authored = LEVELS[id - 1];
+  if (authored) return authored;
+
+  const template = LEVELS[(id - 1) % LEVELS.length];
+  const chapter = Math.floor((id - 1) / LEVELS.length);
+  return {
+    ...template,
+    id,
+    target: Math.min(500, template.target + chapter * 2),
+    seconds: Math.min(600, template.seconds + chapter * 3),
+    mode: id <= 12 ? "easy" : id <= 30 ? template.mode : "hard",
+    coins: Math.min(100_000, template.coins + chapter * 5),
+    replayCoins: Math.min(10_000, template.replayCoins + Math.floor(chapter / 5)),
+  };
 }
 
 /** Which world a level belongs to, counting from 1. */
@@ -99,15 +120,26 @@ export function levelWorld(id: number): number {
  * How many levels are open. Clearing level `n` opens `n + 1`, so the path is
  * strictly sequential: there is no way to skip ahead to a payout.
  */
-export function unlockedLevelId(cleared: readonly number[]): number {
+export function unlockedLevelId(
+  cleared: readonly number[],
+  highestCleared = 0,
+): number {
   const done = new Set(cleared);
-  let next = 1;
-  while (done.has(next) && next < MAX_LEVEL_ID) next += 1;
-  return next;
+  let contiguous = 0;
+  for (const id of [...done].sort((a, b) => a - b)) {
+    if (id === contiguous + 1) contiguous = id;
+    else if (id > contiguous + 1) break;
+  }
+  const frontier = Math.max(contiguous, Math.floor(highestCleared));
+  return Math.min(MAX_LEVEL_ID, frontier + 1);
 }
 
-export function isLevelUnlocked(id: number, cleared: readonly number[]): boolean {
-  return id >= 1 && id <= MAX_LEVEL_ID && id <= unlockedLevelId(cleared);
+export function isLevelUnlocked(
+  id: number,
+  cleared: readonly number[],
+  highestCleared = 0,
+): boolean {
+  return id >= 1 && id <= MAX_LEVEL_ID && id <= unlockedLevelId(cleared, highestCleared);
 }
 
 /** A run's outcome, as far as a level cares. */
@@ -205,6 +237,9 @@ export function recordClear(
 }
 
 /** Levels cleared, out of the whole path. */
-export function pathProgress(cleared: readonly number[]): number {
-  return new Set(cleared).size;
+export function pathProgress(
+  cleared: readonly number[],
+  highestCleared = 0,
+): number {
+  return Math.max(new Set(cleared).size, Math.floor(highestCleared));
 }

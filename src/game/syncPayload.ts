@@ -135,6 +135,7 @@ export function netWorth(progress: Progress): number {
 export function compareSaves(a: Progress, b: Progress): number {
   const order: [number, number][] = [
     [a.xp, b.xp],
+    [a.highestLevelCleared ?? 0, b.highestLevelCleared ?? 0],
     // Net worth instead of raw coins: a purchase is value-neutral, not a loss.
     [netWorth(a), netWorth(b)],
     [a.stats.runs, b.stats.runs],

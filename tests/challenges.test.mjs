@@ -140,6 +140,28 @@ test("every level has a sane shape", () => {
   assert.deepEqual([...ids].sort((a, b) => a - b), C.LEVELS.map((l) => l.id));
 });
 
+test("the 10-million-level path is generated without storing millions of rows", () => {
+  assert.equal(C.MAX_LEVEL_ID, 10_000_000);
+  assert.equal(C.levelChallenge(0), null);
+  assert.equal(C.levelChallenge(10_000_001), null);
+  const firstGenerated = C.levelChallenge(31);
+  const last = C.levelChallenge(10_000_000);
+  assert.equal(firstGenerated.id, 31);
+  assert.equal(last.id, 10_000_000);
+  assert.ok(last.target > 0 && last.target <= 500);
+  assert.ok(last.seconds > 0 && last.seconds <= 600);
+  assert.ok(last.coins <= 100_000);
+  assert.equal(C.levelChallenge(31).id, C.levelChallenge(31).id);
+});
+
+test("the compact frontier unlocks 10 million levels with no per-level save list", () => {
+  const open = C.unlockedLevelId([], 9_999_999);
+  assert.equal(open, 10_000_000);
+  assert.equal(C.isLevelUnlocked(10_000_000, [], 9_999_999), true);
+  assert.equal(C.isLevelUnlocked(10_000_001, [], 9_999_999), false);
+  assert.equal(C.pathProgress([], 10_000_000), 10_000_000);
+});
+
 /* -------------------------------------------------------------- accessories */
 
 test("charms change exactly one thing each", () => {

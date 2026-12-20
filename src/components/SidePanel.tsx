@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Icon, LevelBars } from "./Icon";
+import { Icon } from "./Icon";
 import { LevelMap } from "./LevelMap";
-import { MODES, type Mode, type Phase } from "../game/engine";
+import type { Mode, Phase } from "../game/engine";
 import { useI18n } from "../game/i18n";
 import { formatScore, type HighScore } from "../game/storage";
 import {
@@ -11,11 +11,7 @@ import {
   type GameRules,
 } from "../game/rules";
 import { DEFAULT_SNAKE_COLOR, SNAKE_COLOR_PRESETS } from "../game/snakeColor";
-import {
-  CUSTOM_COLOR_PRICE,
-  customColorUnlocked,
-  ownsSkinColor,
-} from "../game/progress";
+import { ownsSkinColor } from "../game/progress";
 import {
   CUSTOM_BACKGROUND_ACCEPT,
   type CustomBackground,
@@ -39,6 +35,7 @@ import {
   SKINS,
   WORLD_TWO_LEVEL,
   levelState,
+  playerTitle,
   resolveSkin,
   xpForLevel,
   type AchievementId,
@@ -71,12 +68,12 @@ export type MenuHandlers = {
       | "background"
       | "powerUp"
       | "aura"
-      | "customColor"
       | "accessory"
       | "charm",
     id: string,
   ) => void;
   onOpenScores: () => void;
+  onHelp: () => void;
   onToggleNightmare: (enabled: boolean) => void;
   onResetProgress: () => void;
   onTheme: () => void;
@@ -86,10 +83,12 @@ export type MenuHandlers = {
   onRules: () => void;
   onSignIn: (email: string, password: string) => void;
   onSignOut: () => void;
+  onProfileName: (name: string) => void;
+  onAvatar: (dataUrl: string) => void;
   onToggleAdmin: () => void;
 };
 
-type TabDef = { id: PanelTab; icon: "flag" | "coin" | "palette" | "sliders" };
+type TabDef = { id: PanelTab; icon: "play" | "flag" | "coin" | "palette" | "sliders" };
 
 /**
  * Settings is four short screens instead of one long column. Difficulty, sound
@@ -105,6 +104,7 @@ const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 ];
 
 const TABS: readonly TabDef[] = [
+  { id: "home", icon: "play" },
   { id: "levels", icon: "flag" },
   { id: "shop", icon: "coin" },
   { id: "closet", icon: "palette" },
@@ -112,7 +112,7 @@ const TABS: readonly TabDef[] = [
 ];
 
 function skinName(t: ReturnType<typeof useI18n>["t"], id: string) {
-  return t.menu.skinNames[id] ?? resolveSkin(id).id;
+  return t.menu.skinNames[id] ?? t.colors[id as keyof typeof t.colors] ?? resolveSkin(id).id;
 }
 
 function backgroundName(t: ReturnType<typeof useI18n>["t"], id: string) {
@@ -246,14 +246,12 @@ export function SidePanel({
   handlers: MenuHandlers;
 }) {
   const { t } = useI18n();
-  const modes = Object.keys(MODES) as Mode[];
   const goldenEvery = Math.max(2, rules.goldenEvery);
   const visiblePips = Math.min(goldenEvery, 14);
   const progressBites = apples % goldenEvery;
   const untilGolden = goldenEvery - progressBites;
   const top = scores.slice(0, 5);
   const level = levelState(progress.xp);
-  const activeSkin = resolveSkin(progress.equippedSkin);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // The section can be driven from outside (the header's sign-in button opens
   // Account directly); without a prop it manages itself.
@@ -271,6 +269,7 @@ export function SidePanel({
   // the month rather than by ownership.
   const month = new Date().getMonth();
   const tabLabels: Record<PanelTab, string> = {
+    home: t.menu.tabs.home,
     levels: t.menu.tabs.levels,
     shop: t.menu.tabs.shop,
     closet: t.menu.tabs.closet,
@@ -323,6 +322,55 @@ export function SidePanel({
         ))}
       </div>
 
+      {tab === "home" && (
+        <div
+          role="tabpanel"
+          id="menu-panel-home"
+          aria-labelledby="menu-tab-home"
+          className="menu-panel home-panel"
+          data-testid="menu-panel-home"
+        >
+          <section className="home-hero">
+            <span className="home-hero-mark"><Icon name="cartridge" size={24} /></span>
+            <div>
+              <p className="home-eyebrow">SNAKEBYTE · ARCADE</p>
+              <h2>{t.menu.homeTitle}</h2>
+              <p>{t.menu.homeSubtitle}</p>
+            </div>
+            <button type="button" className="home-play-button" onClick={() => onTab("levels")}>
+              <Icon name="flag" size={14} /> {t.menu.tabs.levels}
+            </button>
+          </section>
+
+          <section className="home-info-card event-card" data-testid="seasonal-event-card">
+            <span className="home-card-icon"><Icon name="apple" size={19} /></span>
+            <div>
+              <h3>{t.menu.eventTitle}</h3>
+              <p>{t.menu.eventBody}</p>
+            </div>
+          </section>
+
+          <section className="home-info-card update-card">
+            <span className="home-card-icon"><Icon name="flag" size={18} /></span>
+            <div>
+              <h3>{t.menu.updateTitle}</h3>
+              <p>{t.menu.updateBody}</p>
+            </div>
+          </section>
+
+          <div className="home-action-grid">
+            <button type="button" className="home-action-card" onClick={handlers.onHelp}>
+              <Icon name="help" size={17} />
+              <span>{t.howToPlay}</span>
+            </button>
+            <button type="button" className="home-action-card" onClick={handlers.onOpenScores}>
+              <Icon name="trophy" size={17} />
+              <span>{t.side.leaderboardTitle}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {tab === "levels" && (
         <div
           role="tabpanel"
@@ -333,6 +381,7 @@ export function SidePanel({
         >
           <LevelMap
             cleared={progress.clearedLevels ?? []}
+            highestCleared={progress.highestLevelCleared ?? 0}
             onPlay={handlers.onPlayLevel}
             t={{
               mapTitle: t.menu.mapTitle,
@@ -463,17 +512,6 @@ export function SidePanel({
                 ? t.menu.worldTwoUnlocked
                 : t.menu.worldTwoLocked(WORLD_TWO_LEVEL)}
             </p>
-          </section>
-
-          <section
-            className="difficulty-section compact-difficulty"
-            aria-labelledby="level-difficulty-title"
-          >
-            <div className="section-heading">
-              <Icon name="sliders" size={15} />
-              <h2 id="level-difficulty-title">{t.side.difficultyTitle}</h2>
-            </div>
-            <ModeList modes={modes} mode={mode} onMode={handlers.onMode} />
           </section>
 
           <section
@@ -1066,38 +1104,6 @@ export function SidePanel({
                   {t.side.resetLabel}
                 </button>
               </div>
-              {customColorUnlocked(progress) ? (
-              <div className={`color-custom-row ${snakeColor !== activeSkin.color ? "custom-active" : ""}`}>
-                <label className="color-well-label">
-                  <input
-                    type="color"
-                    className="snake-color-input"
-                    value={snakeColor}
-                    aria-label={t.side.customColorAria}
-                    title={t.side.customColorTitle}
-                    data-testid="snake-color-custom"
-                    autoComplete="off"
-                    onChange={(event) =>
-                      handlers.onSnakeColor(event.currentTarget.value)
-                    }
-                    onInput={(event) =>
-                      handlers.onSnakeColor(event.currentTarget.value)
-                    }
-                  />
-                  <span className="custom-label">{t.side.customLabel}</span>
-                </label>
-              </div>
-              ) : (
-              <button
-                type="button"
-                className="custom-color-buy"
-                data-testid="snake-color-unlock"
-                onClick={() => handlers.onBuy("customColor", "customColor")}
-              >
-                <Icon name="lock" size={11} />
-                Any colour — {CUSTOM_COLOR_PRICE} coins
-              </button>
-              )}
             </fieldset>
 
             <fieldset className="closet-group">
@@ -1367,16 +1373,6 @@ export function SidePanel({
             ))}
           </div>
 
-          {section === "play" && (
-          <section className="difficulty-section" aria-labelledby="difficulty-title">
-            <div className="section-heading">
-              <Icon name="sliders" size={17} />
-              <h2 id="difficulty-title">{t.side.difficultyTitle}</h2>
-            </div>
-            <ModeList modes={modes} mode={mode} onMode={handlers.onMode} />
-          </section>
-          )}
-
           {section === "audio" && (
           <section className="settings-section" aria-labelledby="settings-title">
             <div className="section-heading">
@@ -1476,6 +1472,12 @@ export function SidePanel({
               message={accountMessage}
               onSignIn={handlers.onSignIn}
               onSignOut={handlers.onSignOut}
+              profileName={progress.displayName}
+              avatarDataUrl={progress.avatarDataUrl}
+              level={level.level}
+              title={playerTitle(level.level)}
+              onProfileName={handlers.onProfileName}
+              onAvatar={handlers.onAvatar}
             />
             <div
               className={`nightmare-card ${progress.nightmareUnlocked ? "unlocked" : "sealed"}`}
@@ -1604,85 +1606,3 @@ export function skinPreviewStyle(color: string) {
 /** Convenience re-export for the level math used by the header. */
 export { levelState, xpForLevel, skinName, backgroundName, powerName, auraName };
 export type { AuraId, BackgroundId, PowerUpId, Progress };
-
-/** Difficulty radio group, reused by Levels and Settings. */
-function ModeList({
-  modes,
-  mode,
-  onMode,
-}: {
-  modes: Mode[];
-  mode: Mode;
-  onMode: (mode: Mode) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="mode-list" role="radiogroup" aria-label={t.side.difficultyTitle}>
-      {modes.map((key, index) => {
-        const modeCopy = t.modes[key];
-        return (
-          <button
-            key={key}
-            type="button"
-            role="radio"
-            aria-checked={mode === key}
-            tabIndex={mode === key ? 0 : -1}
-            className={`mode-option ${mode === key ? "selected" : ""}`}
-            aria-label={t.side.difficultyOptionAria(modeCopy.label)}
-            data-testid={`mode-${key}`}
-            onClick={() => onMode(key)}
-            onKeyDown={(event) => {
-              if (
-                ![
-                  "ArrowDown",
-                  "ArrowRight",
-                  "ArrowUp",
-                  "ArrowLeft",
-                  "Home",
-                  "End",
-                ].includes(event.key)
-              )
-                return;
-              event.preventDefault();
-              event.stopPropagation();
-              const next =
-                event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? modes.length - 1
-                    : (index +
-                        (event.key === "ArrowDown" ||
-                        event.key === "ArrowRight"
-                          ? 1
-                          : modes.length - 1)) %
-                      modes.length;
-              onMode(modes[next]);
-              (
-                event.currentTarget.parentElement?.children[
-                  next
-                ] as HTMLButtonElement
-              )?.focus();
-            }}
-          >
-            <LevelBars level={index + 1} />
-            <span className="mode-copy">
-              <strong>{modeCopy.label}</strong>
-              <span>{modeCopy.description}</span>
-              <em
-                className="mode-track-tag"
-                title={t.side.trackTitle(modeCopy.track)}
-                data-testid={`mode-track-${key}`}
-              >
-                <Icon name="music" size={9} />
-                {modeCopy.track}
-              </em>
-            </span>
-            <span className="radio-indicator" aria-hidden="true">
-              <i />
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}

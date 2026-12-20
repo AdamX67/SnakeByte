@@ -25,8 +25,8 @@ buildSync({
       export { ChatPanel } from "./src/components/ChatPanel.tsx";
       export { AdminPanel } from "./src/components/AdminPanel.tsx";
       export {
-        defaultProgress, purchase, ownsSkinColor, customColorUnlocked,
-        CUSTOM_COLOR_PRICE, SKINS, BACKGROUNDS, backgroundById,
+        defaultProgress, purchase, ownsSkinColor,
+        SKINS, BACKGROUNDS, backgroundById,
       } from "./src/game/progress.ts";
       export { SNAKE_COLOR_PRESETS, DEFAULT_SNAKE_COLOR } from "./src/game/snakeColor.ts";
       export { backgroundTheme } from "./src/game/backgrounds.ts";
@@ -71,8 +71,6 @@ const {
   defaultProgress,
   purchase,
   ownsSkinColor,
-  customColorUnlocked,
-  CUSTOM_COLOR_PRICE,
   SKINS,
   BACKGROUNDS,
   backgroundById,
@@ -103,7 +101,7 @@ test("ThemeToggle uses clean action semantics without contradictory aria-pressed
   assert.match(lightHtml, /Light mode/);
 });
 
-test("SidePanel renders the four menu tabs, level progress, and no hex picker", () => {
+test("SidePanel renders the organized menu tabs, level progress, and no custom color picker", () => {
   const customRules = normalizeGameRules({
     ...DEFAULT_GAME_RULES,
     goldenEvery: 7,
@@ -179,7 +177,6 @@ test("SidePanel renders the four menu tabs, level progress, and no hex picker", 
     }),
   );
 
-  // Difficulty lives in Settings; render that tab for the roving tabindex.
   const settingsHtml = renderToStaticMarkup(
     React.createElement(SidePanel, {
       tab: "settings",
@@ -199,18 +196,6 @@ test("SidePanel renders the four menu tabs, level progress, and no hex picker", 
       music: true,
       handlers,
     }),
-  );
-  assert.match(
-    settingsHtml,
-    /aria-checked="false"\s+tabindex="-1"[^>]*aria-label="Easy difficulty"/,
-  );
-  assert.match(
-    settingsHtml,
-    /aria-checked="true"\s+tabindex="0"[^>]*aria-label="Medium difficulty"/,
-  );
-  assert.match(
-    settingsHtml,
-    /aria-checked="false"\s+tabindex="-1"[^>]*aria-label="Hard difficulty"/,
   );
   assert.match(settingsHtml, /data-testid="reset-progress"/);
 
@@ -234,12 +219,12 @@ test("SidePanel renders the four menu tabs, level progress, and no hex picker", 
   ).length;
   assert.equal(pipCount, 7);
 
-  // The four navigation tabs are always present, Levels first.
-  for (const tab of ["levels", "shop", "closet", "settings"]) {
+  // The Home tab is the landing page; the rest of the game areas stay separate.
+  for (const tab of ["home", "levels", "shop", "closet", "settings"]) {
     assert.match(html, new RegExp(`data-testid="menu-tab-${tab}"`));
   }
   assert.match(html, /role="tablist"/);
-  assert.equal((html.match(/role="tab"/g) ?? []).length, 4);
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 5);
   assert.match(html, /aria-selected="true"[^>]*data-testid="menu-tab-levels"/);
 
   // Level progress is derived from XP, and the hex display is gone for good.
@@ -268,38 +253,8 @@ test("SidePanel renders the four menu tabs, level progress, and no hex picker", 
       handlers,
     }),
   );
-  // With the colour well unowned, it is offered as a purchase instead of a
-  // free-for-all picker — that was the "buying is pointless" bug.
-  assert.doesNotMatch(closetHtml, /data-testid="snake-color-custom"/);
-  assert.match(closetHtml, /data-testid="snake-color-unlock"/);
-
-  const owned = renderToStaticMarkup(
-    React.createElement(SidePanel, {
-      tab: "closet",
-      onTab: () => {},
-      progress: { ...progress, customColorOwned: true },
-      mode: "medium",
-      phase: "playing",
-      apples: 6,
-      length: 10,
-      pace: 9,
-      snakeColor: "#3366ff",
-      rules: customRules,
-      scores,
-      latestId: "custom-1",
-      theme: "dark",
-      sound: true,
-      music: true,
-      handlers,
-    }),
-  );
-  // Once bought, the well exists and no readable hex value is rendered.
-  assert.match(owned, /data-testid="snake-color-custom"/);
-  assert.match(owned, /type="color"/);
-  // No readable hex text: the only hex value left is the colour-well's own
-  // form value, never rendered as visible copy.
-  assert.doesNotMatch(closetHtml, />\s*#3366FF\s*</i);
-  assert.doesNotMatch(closetHtml, /snake-color-hex/);
+  // The closet offers only named standard palette choices, never a free-form color well.
+  assert.doesNotMatch(closetHtml, /data-testid="snake-color-custom"|type="color"/);
   assert.match(closetHtml, /aria-pressed="true"[^>]*data-testid="closet-skin-mint"/);
   assert.match(closetHtml, /data-testid="closet-bg-midnight"/);
   assert.match(closetHtml, /data-testid="achievement-count"/);
@@ -488,11 +443,8 @@ test("I18nProvider localizes SidePanel mode soundtracks, LanguageSelector, and d
   );
 
   assert.match(zhHtml, /data-testid="language-button"[^>]*>.*繁中/);
-  assert.match(zhHtml, /難度與配樂/);
-  assert.match(zhHtml, /data-testid="mode-track-easy"[^>]*>.*月光草地/);
-  assert.match(zhHtml, /data-testid="mode-track-medium"[^>]*>.*霓虹律動/);
-  assert.match(zhHtml, /data-testid="mode-track-hard"[^>]*>.*魔王超載/);
   // Chinese menu chrome replaces the old colour-name label.
+  assert.match(zhHtml, /首頁/);
   assert.match(zhHtml, /關卡|商店|衣櫥|設定/);
   // The nightmare card lives in the Account section now, so it must not be
   // crammed into the default Play screen; only the section labels show here.
@@ -743,23 +695,10 @@ test("a paid skin cannot be reproduced from the free swatch strip", () => {
   assert.equal(ownsSkinColor(fresh, DEFAULT_SNAKE_COLOR), true);
 });
 
-test("the custom colour well is a one-off purchase and can only be bought once", () => {
-  const fresh = defaultProgress();
-  assert.equal(customColorUnlocked(fresh), false);
-
-  const poor = purchase(fresh, "customColor", "customColor");
-  assert.equal(poor.ok, false);
-  assert.equal(poor.reason, "coins");
-  assert.equal(customColorUnlocked(poor.next ?? fresh), false);
-
-  const rich = purchase({ ...fresh, coins: CUSTOM_COLOR_PRICE + 50 }, "customColor", "customColor");
-  assert.equal(rich.ok, true);
-  assert.equal(rich.next.coins, 50, "the price is actually deducted");
-  assert.equal(customColorUnlocked(rich.next), true);
-
-  const again = purchase({ ...rich.next, coins: 5000 }, "customColor", "customColor");
-  assert.equal(again.ok, false);
-  assert.equal(again.reason, "owned", "not sold twice");
+test("the snake color catalog contains only named standard palette colors", () => {
+  assert.equal(SNAKE_COLOR_PRESETS.length, 12);
+  assert.equal(new Set(SNAKE_COLOR_PRESETS.map((preset) => preset.hex)).size, 12);
+  assert.ok(SNAKE_COLOR_PRESETS.every((preset) => /^#[0-9a-f]{6}$/i.test(preset.hex)));
 });
 
 test("every paid skin and background has a distinct, buyable price", () => {
@@ -767,7 +706,7 @@ test("every paid skin and background has a distinct, buyable price", () => {
   const paidSkins = SKINS.filter((item) => item.price > 0);
   const paidBackgrounds = BACKGROUNDS.filter((item) => item.price > 0);
   // The catalog must stay mostly paid, or there is nothing to earn towards.
-  assert.equal(paidSkins.length, 7, "seven skins are for sale");
+  assert.equal(paidSkins.length, 11, "eleven skins are for sale");
   assert.equal(paidBackgrounds.length, 6, "six backgrounds are for sale");
   assert.ok(
     SKINS.filter((skin) => skin.starter).length === 1 &&
