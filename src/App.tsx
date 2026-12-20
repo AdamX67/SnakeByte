@@ -886,6 +886,7 @@ export default function App() {
       game.setMode(level.mode);
       game.setChallenge({
         clockMs: level.seconds * 1000 + extraClockMs(level.seconds * 1000, effect),
+        appleTarget: level.kind === "apples" ? level.target : 0,
         appleCredits: effect === "applesCount" ? 2 : 1,
         appleRadius: appleRadiusFor(effect),
         revives: revivesFor(effect),

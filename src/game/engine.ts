@@ -159,6 +159,8 @@ export class SnakeEngine {
   challengeClockMs = 0;
   /** Milliseconds of the clock already used. */
   challengeUsedMs = 0;
+  /** Apple count that completes an apple-target level; 0 for survival/free play. */
+  challengeAppleTarget = 0;
   /** Extra apples credited per pickup (the `applesCount` charm). */
   appleCredits = 1;
   /** Extra tiles of reach around the food (the `widerApples` charm). */
@@ -224,12 +226,14 @@ export class SnakeEngine {
   /** Fills the challenge fields and restarts the board. */
   setChallenge(config: {
     clockMs: number;
+    appleTarget?: number;
     appleCredits?: number;
     appleRadius?: number;
     revives?: number;
   }) {
     this.challengeClockMs = Math.max(0, Math.round(config.clockMs));
     this.challengeUsedMs = 0;
+    this.challengeAppleTarget = Math.max(0, Math.round(config.appleTarget ?? 0));
     this.appleCredits = Math.max(1, Math.round(config.appleCredits ?? 1));
     this.appleRadius = Math.max(0, Math.round(config.appleRadius ?? 0));
     this.revivesLeft = Math.max(0, Math.round(config.revives ?? 0));
@@ -240,6 +244,7 @@ export class SnakeEngine {
   clearChallenge() {
     this.challengeClockMs = 0;
     this.challengeUsedMs = 0;
+    this.challengeAppleTarget = 0;
     this.appleCredits = 1;
     this.appleRadius = 0;
     this.revivesLeft = 0;
@@ -716,6 +721,14 @@ export class SnakeEngine {
     });
     this.onEvent(gold ? "gold" : "eat");
     this.placeFood();
+    if (
+      this.phase === "playing" &&
+      this.challengeAppleTarget > 0 &&
+      this.challengeApples >= this.challengeAppleTarget
+    ) {
+      this.phase = "won";
+      this.onEvent("won");
+    }
   }
 
   update(ms: number) {

@@ -22,6 +22,40 @@ const {
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
 );
 
+test("an apple-target level wins immediately when its credited target is reached", () => {
+  const game = new SnakeEngine("easy");
+  game.setChallenge({ clockMs: 45_000, appleTarget: 2 });
+  game.start();
+  const events = [];
+  game.onEvent = (event) => events.push(event);
+
+  game.food = { x: game.snake[0].x + 1, y: game.snake[0].y };
+  game.step();
+  assert.equal(game.phase, "playing", "one of two apples is not enough");
+  game.food = { x: game.snake[0].x + 1, y: game.snake[0].y };
+  game.step();
+
+  assert.equal(game.apples, 2);
+  assert.equal(game.phase, "won");
+  assert.equal(events.at(-1), "won");
+});
+
+test("apple-credit charms can meet a challenge target with fewer pickups", () => {
+  const game = new SnakeEngine("easy");
+  game.setChallenge({ clockMs: 45_000, appleTarget: 2, appleCredits: 2 });
+  game.start();
+  const events = [];
+  game.onEvent = (event) => events.push(event);
+
+  game.food = { x: game.snake[0].x + 1, y: game.snake[0].y };
+  game.step();
+
+  assert.equal(game.apples, 1);
+  assert.equal(game.challengeApples, 2);
+  assert.equal(game.phase, "won");
+  assert.equal(events.at(-1), "won");
+});
+
 test("each mode starts, awards its first apple in under one second, and grows", () => {
   for (const mode of Object.keys(MODES)) {
     const game = new SnakeEngine(mode);
